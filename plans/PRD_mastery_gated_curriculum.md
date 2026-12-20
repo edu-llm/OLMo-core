@@ -1,6 +1,6 @@
 # PRD: Controlled experiments on mastery-gated curriculum training
 
-*Owner: P4 mastery-gating subteam · Drafted 2026-10-04 · Status: proposal for team review*
+*Owner: P4 mastery-gating subteam · Drafted 2026-10-04 · Revised 2026-12-20 (§0) · Status: proposal for team review*
 *Builds on: [P4_final_report.md](../paper/source/P4_final_report.md) (Test 03), the mock review in [research/notes/10_final_report_methods_review.md](../research/notes/10_final_report_methods_review.md) §B2, the literature in [research/notes/08_mastery_curriculum.md](../research/notes/08_mastery_curriculum.md), and the code check in [methods_verification.md](../research/methods_verification.md) Part III.*
 
 ## TL;DR
@@ -20,6 +20,31 @@
 - **Novelty is real but narrow.** Threshold-gated curricula with replay are already used as a *training tool* (Kohli et al., 2026; Yao et al., 2025), and progress-driven curricula exist (Graves et al., 2017; Matiisen et al., 2020). Theory says an easy + hard mixture can match a staged curriculum on chain tasks (Wang et al., 2025). Nobody has run a controlled test of contingent vs. yoked/tuned progression at matched tokens. That is the contribution, and a rigorous null would also be publishable.
 
 ---
+
+## 0. Revision 2026-12-20 (reviewer-standard check; binding where it conflicts with the sections below)
+
+**Status.** No mastery-gating code or results exist on GitHub (all branches re-checked 2026-12-20). Under the project rule (not on GitHub = not done), the two summer preliminary experiments are not evidence. They are cited only as motivation, and their numbers are never reported as results.
+
+**Changes:**
+1. **Workshop-sized core.** Confirmation uses T1 (variable chain) at one size (~85M) with 7 arms: `SHUF`, `SHUF-MM`, `CLOCK-T+R`, `CLOCK-Y+R`, `GATE+R`, `GATE`, `MIX`. `CLOCK-T`, `PACE-RAND`, `GATE+R+LA`, T2, the 20M size and the τ × ρ grid become secondary or exploratory, run only after the core. Phase 2 (300M+, pretrained models) and Phase 3 are future work for the full paper.
+2. **Correct test for H1.** H1 requires *all three* contrasts to pass, which is an intersection–union test. Each contrast is tested at α = .05 with no Holm adjustment; Holm would be needlessly conservative (Berger & Hsu, 1996). Holm still applies to the secondary family (H2–H4).
+3. **Equal tuning for gate and clock.** Either both `GATE+R` (τ, ρ) and `CLOCK-T+R` (stage quotas, ρ) are tuned with the same number of configurations on G-family probes from *development seeds*, or both use fixed defaults. Default: tune both, 9 configurations each, on 3 development seeds disjoint from confirmation seeds. Freeze the chosen settings in the preregistration.
+4. **Identical data across arms.** Each skill has its own seeded generator stream. Every arm draws the i-th example of skill k identically, so arms differ only in *which skill* fills each slot and when. Log per-skill token counts.
+5. **The direction of the yoking bias is stated.** Yoked controls are biased *toward* finding a benefit for the contingent arm (Church, 1964). So a positive `GATE+R − CLOCK-Y+R` result counts only if `GATE+R − CLOCK-T+R` and `GATE+R − SHUF-MM` also pass (point 2). A null against the yoked arm is strong evidence against a contingency benefit.
+6. **SESOI (3 points) fixed with a justification before the main runs.** If the Phase 0 seed SD makes 3 points unattainable at n ≤ 20, the claim becomes estimation-only. Record that choice before confirmation, not after.
+7. **Preregistration after a rehearsal.** Same practice as the spacing study: a 2-seed rehearsal of the full core on held-out seeds, then hash and commit the hypotheses, SESOI, n, settings and analysis script before any confirmation run.
+8. **Compute:** MIT ORCD L40S ([compute_orcd.md](compute_orcd.md)). Re-estimate from measured throughput: at ~85M and 5 × 10⁷ tokens, a run is ~2.6 × 10¹⁶ FLOPs, roughly 5–10 GPU-minutes on one L40S at realistic utilisation, plus probes. Core: 7 arms × n seeds (n from point 6, ≤ 20), so ~10–25 GPU-hours.
+
+**What changed from the summer experiments.** These are described in the Final Report; no code exists.
+
+| Summer (report only) | This plan |
+|---|---|
+| Exp. I: variable chain, 4 arms (shuffle, fixed clock without replay, gate without replay, gate + replay); a first try on plain addition showed no benefit. Exp. II: addition → multi-addition, 5 arms (gate ± replay, time-gated clock ± replay, shuffle) | T1 (variable chain) is primary; T2 (arithmetic) secondary |
+| Gate + replay compared with baselines *without* replay (Exp. I) | Replay held equal: tuned clock + replay, yoked clock + replay, mixture-matched shuffle |
+| Model size, token budget, thresholds and probe construction unstated; the report says "n≥5" seeds but no per-seed results or code exist | ~85M, n ≤ 20 paired seeds, matched tokens, Wilson-bound gate at τ, disjoint probe (G) and sealed-exam (E) families |
+| Probes possibly overlapping the test | E never used for any decision; G and E disjoint by names, lengths and distractors |
+| One number contradicts its own table (0.59 vs. 0.55); the one-pager mislabels the panel | Only committed, scripted numbers are reported |
+| No preregistration | Preregistration after a rehearsal |
 
 ## 1. Background and motivation
 
@@ -47,8 +72,8 @@ The human mastery-learning literature reports gains when learners advance only a
 
 ## 3. Phase 0: recover and instrument (week 1)
 
-1. **Recover or rewrite the code for both preliminary experiments** and commit it to a new branch (e.g., `p4/mastery-gated`) with configs, generators and logs. *Every number in a paper must trace to a script and a results file.*
-2. Re-run both preliminary experiments with **3 seeds** to estimate seed variance for the power analysis. Fix the reported numbers, including the text/table mismatch (0.59 vs. 0.55) and the one-pager's mislabelled panel.
+1. **Write the code** (the summer code is not on GitHub) on a new branch (e.g., `p4/mastery-gated`): generators, gate, schedules, configs and logs. *Every number in a paper must trace to a script and a results file.*
+2. Run the core arms on **3 development seeds** to estimate seed variance for the power analysis. These seeds are disjoint from confirmation and are not reported as results.
 3. Add logging of **tokens per skill per step**, unlock times, probe results with binomial CIs, and probe compute.
 4. Write and timestamp the **preregistration** (OSF, or a dated commit) before Phase 1 main runs. If none is made, remove the word "preregistered" from the report.
 
@@ -114,7 +139,7 @@ The human mastery-learning literature reports gains when learners advance only a
 ### 4.5 Analysis
 
 - Paired differences across seeds. Report mean, 95% CI, every per-seed value, and probability of improvement (Agarwal et al., 2021).
-- Holm correction for the H1 contrasts (Holm, 1979).
+- H1 is an intersection–union test (§0, point 2): each of its three contrasts at α = .05, with no Holm adjustment. Holm correction for the secondary family H2–H4 (Holm, 1979).
 - TOST equivalence with SESOI = 3 points.
 - Mixed-effects model with seed and skill as random effects for per-skill outcomes.
 - Power: the Phase 0 seed variance decides whether 10 seeds suffice. With n = 10 paired seeds, a paired test detects d_z ≈ 1.0 at 80% power; increase *n* if the observed variance requires it (Lakens, 2022).
@@ -166,6 +191,7 @@ Synthetic-student or human-classroom claims; claims about from-scratch pretraini
 
 ## References
 
+- Berger, R. L., & Hsu, J. C. (1996). Bioequivalence trials, intersection–union tests and equivalence confidence sets. *Statistical Science, 11*(4), 283–319. https://doi.org/10.1214/ss/1032280304
 - Agarwal, R., Schwarzer, M., Castro, P. S., Courville, A. C., & Bellemare, M. G. (2021). Deep reinforcement learning at the edge of the statistical precipice. *Advances in Neural Information Processing Systems, 34*, 29304–29320. https://proceedings.neurips.cc/paper/2021/hash/f514cec81cb148559cf475e7426eed5e-Abstract.html
 - Bloom, B. S. (1968). Learning for mastery. *Evaluation Comment, 1*(2), 1–12. https://eric.ed.gov/?id=ED053419
 - Church, R. M. (1964). Systematic effect of random error in the yoked control design. *Psychological Bulletin, 62*(2), 122–131. https://doi.org/10.1037/h0042733
