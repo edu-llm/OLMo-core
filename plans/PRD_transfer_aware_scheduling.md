@@ -39,6 +39,8 @@ Start from fresh paired seeds on the chain task. Unlike the checkpoint experimen
 
 Give each policy the same number of tuning candidates and development seeds. Freeze a transfer temperature grid in advance. Compare all three pairwise differences in six-depth macro accuracy at equal training tokens, then at a common compute cap. Charge each policy for its own probes, backward passes and scheduling work. Report retention, per-depth exposure and elapsed time. These comparisons evaluate whole policies; they cannot attribute a win to a single signal.
 
+**Second dataset: iGSM.** Only after the [math feasibility screen](PRD_mastery_gated_curriculum.md#second-dataset-igsm) passes, test whether the three-policy comparison carries over to five operation bands. Use the qualified model and worked-solution format. For each source, average over the other four targets. Estimate gradients on separate template-disjoint panels with matched supervised-token budgets, logging solution lengths and problem counts. Validate the warning against actual updates again (§1). Use macro full-solution accuracy and the same probe-inclusive cost comparison. Keep this optional analysis separate from the gate-versus-clock test and from the chain results.
+
 ## 4. Recommended extension: can gradients predict when interleaving helps?
 
 Use the four digit rules from the interleaving plan. Before schedules diverge, give each pair the same short, balanced warmup. Count it separately from the matched schedule budget. Measure all 12 directed cross-rule transfers at that shared checkpoint. Do not use gradients measured after one schedule has already changed the model to predict its own advantage.

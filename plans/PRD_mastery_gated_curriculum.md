@@ -6,7 +6,8 @@
 ## TL;DR
 
 - **Question:** Does switching to harder examples when this particular model is ready improve accuracy at a fixed training budget? Compare against a tuned timetable, another model's timetable and a shuffle of the very same examples.
-- **Scope:** one from-scratch decoder (target ~85M), one synthetic variable-chain task, ten proposed schedules. A graph-free adaptive policy tests whether the gate is competitive with a learner that also responds to progress. The summer pilots are motivation only, not required inputs.
+- **Core:** one from-scratch decoder (target ~85M), one synthetic variable-chain task, ten proposed schedules. A graph-free adaptive policy tests whether the gate is competitive with a learner that also responds to progress. The summer pilots are motivation only, not required inputs.
+- **Second dataset:** iGSM math word problems (§6). First establish whether a model can learn the tasks and pass early gates within budget. Only then compare schedules. Keep these results separate from the core study.
 - **Primary outcome:** mean held-out accuracy across six depths on familiar-format items. Novel names, additional distractors and longer chains are separate tests. No calibration on the final exam.
 - **Status:** every threshold, budget and sample size below is a proposal until frozen. Implementation and experiments require separate approval. No cost or publication outcome is guaranteed.
 
@@ -52,6 +53,8 @@ Use separate seeded streams, immutable split manifests and distinct examples. Gr
 | Sealed exam E | New examples, C for unfamiliar names, answers withheld through training | Score frozen checkpoints offline only after all confirmation schedules, retries and exclusions are locked |
 
 **Calibration:** use D, never E, to choose a budget at which `SHUF` scores 30–80% on the standard panel. Check per-depth floors and ceilings, ability to pass G on early depths, diversity of switch times and shortcut diagnostics. If no candidate is viable, revise the task or declare an estimation-only study before confirmation. A new random seed does not make reuse of E for tuning acceptable.
+
+Check depth 1 separately and verify that at least one deeper query level is learnable on fresh examples. A good average can conceal chance performance on every longer chain. If early gates never open, diagnose one-step modular addition and variable lookup separately on D before scaling up. Neither success on digit permutations nor success on worked iGSM solutions establishes competence on answer-only chains.
 
 **Exam panels:** propose 1,024 independent base items per depth per panel per seed, shared across that seed's arms and checkpoints. Freeze counts after measuring cost on D. Use separate streams for the following:
 
@@ -160,6 +163,27 @@ Freeze checkpoints every 10% of `B` including baseline, plus 25% and each unlock
 ### Core study
 
 The ten schedules, exact shuffle, reciprocal yoking, gate stability and cost accounting above stand alone. No transfer matrix, inherited pilot or separate spacing paper is necessary.
+
+### Second dataset: iGSM
+
+**Question:** does advancing on measured readiness outperform a tuned timetable on generated math word problems? This is a separate test of the scheduling policy. Compared with T1, both the task and the supervision change. Do not pool results or attribute a difference between studies to language alone.
+
+**Why screen the model first?** [Ye et al., §§2–3, §6 and Appendix F](https://arxiv.org/html/2407.20311v1) trained a 12-layer, width-768 GPT-2-style model with rotary embeddings on worked solutions. Their iGSM-med recipe used `100,000 × 512 × 768 ≈ 39.3 billion` training token positions. That is a demonstrated budget, not a minimum. [Puduppully et al., Appendices B–C](https://arxiv.org/abs/2609.38107) report strong in-distribution performance with a 124M model under a similar recipe, but show that correct answers can hide invalid solutions. [Ding & Ye, §6 and Table 3](https://arxiv.org/html/2608.17268v1) instead fine-tuned Qwen2.5-1.5B with LoRA. None establishes what a short, randomly initialized OLMo run can learn.
+
+**Data and scoring.** Use the [pinned iGSM generator](https://github.com/facebookresearch/iGSM/tree/a1ed1d04600add811beb08b58d9912ed30999642) with the medium instance cap (`ip ≤ 20`), arithmetic modulo 23 and question after problem. Group by actual required solution operations (`op`), not prompt length or number of digits. Propose five bands: 1–3, 4–6, 7–9, 10–12 and 13–15. These are our bins, not a claim to reproduce the August paper. Check realized counts, template diversity, lengths, answer frequencies and empirical difficulty by band on D. Operation count is not proof of a prerequisite.
+
+- Assign entire canonical solution templates to train, G, D or E before sampling instances. Keep rewordings and related queries together. Verify enough distinct templates in every band, especially the easiest. If the split is infeasible, revise bands on D before freezing. Reserve independent templates for transfer probes if enabled.
+- Supervise the worked solution and final answer, masking the prompt. At evaluation supply only the problem and question. Use greedy decoding and verify arithmetic, dependencies and the final answer. Use **fully correct solution rate** for the gate and primary score. Also report answer-only accuracy, always-zero and train-majority baselines, parse failures, truncation and correct answers with invalid solutions. Count malformed generations as failures. Validate the checker on equivalent valid derivations and deliberately wrong steps.
+
+**Feasibility decision, before comparing policies.** Freeze a GPU-hour ceiling covering training, generated probes, scoring and replication. Prelist token budgets and optimizer settings within that ceiling. Use three development seeds per candidate; record untrained performance and learning curves. Choose on feasibility and cost only, never on the gate-minus-clock difference.
+
+1. **Screen the existing ~162M OLMo configuration** if from-scratch training fits the ceiling. Use the full tokenizer and enough context for complete problems and solutions. Record transformer and vocabulary parameters separately. A vocabulary change alone is not a capacity experiment. First check tiny-set fitting, then generalization under a uniform band mixture on unseen D templates. Separately rehearse the two-look gate on fresh G items.
+2. **Proposed pass rule:** at the same budget, at least two of three seeds must each reach 30–80% macro full-solution accuracy under the uniform mixture, achieve ≥20% on at least one band beyond the first two, and advance past both initial bands in the gated rehearsal. Use `τ = 0.80` for this screen. These are design targets, not published results. Check per-band trajectories and censoring. If all bands saturate, shorten the budget within the frozen grid. If gates stall despite good uniform performance, diagnose the threshold and progression rule before blaming model size.
+3. **If learning fails:** check prompt masking, tokenization, decoding, solution validation and optimization before scaling. If learning is still improving, try the next affordable token budget. If it plateaus, consider a deeper 300–400M OLMo-style candidate with the same tokenizer and supervision. If from-scratch training is unaffordable, prioritize a separate pretrained 1–1.5B pilot (Qwen2.5-1.5B with LoRA for the closest August comparison). Switching pretraining, architecture or tuning method is not a size-only test. Apply the same qualification rule. If nothing qualifies, report the limitation and stop the iGSM comparison.
+
+**If qualified:** freeze one model, format, budget and five-band protocol. Compare `GATE+R` against `CLOCK-T+R` (primary), with `SHUF` and `TRACK` for context. Adapt allocations and clock quotas to five bands; tune the gate and clock independently on D with equal candidate budgets. Use fresh paired confirmation seeds, score the unweighted mean across all five bands including unreached ones, and report paired 95% intervals. Size on independent planning runs. This narrower comparison does not test T1's joint H1.
+
+Unlike T1, longer solutions consume more tokens. Allocate stage and review quotas by non-padding tokens, not problem count. Use whole examples, freeze packing and a maximum budget discrepancy on D, and report actual tokens, supervised tokens, examples and updates per band. Include generated probe costs in the common compute comparison (§5.4). Freeze an independent analysis and cost plan before adding a transfer policy.
 
 ### Recommended extensions, in priority order
 
