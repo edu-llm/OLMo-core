@@ -295,7 +295,9 @@ Keep the original four-rule set for I-H1. Do not label it “high similarity” 
 
 ## 2.5 Phases and acceptance
 
-All phases require approval. See [ORCD plan](compute_orcd.md). Do not infer runtime or job fit from the screening job's 71 seconds, which included only endpoint evaluation.
+All phases require approval. Apply the [resource and time checks](compute_orcd.md#feasibility-before-a-training-sweep). Do not infer runtime or job fit from the screening job's 71 seconds, which included only endpoint evaluation.
+
+**First development pilot:** use the 162M random-init OLMo and one matched bundle at 512 updates per schedule. Compare `INT`, `CYC-32` and `CYC-32+R`, plus the shuffled calibration baseline. Include the matched-delay probes and 160-update interference stream in timing. Verify identical examples and final review where required, and inspect acquisition by skill. If the pipeline and budget checks pass, cover the other three orders with fresh development seeds (16 runs total at this setting). Check §2.4 stability, floor and ceiling risk before planning the full study. A flat learning curve at chance does not qualify. Do not select settings on which schedule wins or count pilot seeds as confirmation.
 
 - **I0:** specify generators, order and suffix manifests, evaluator and accounting tests, including malformed outputs, lag alignment and injected schedule errors.
 - **I1:** calibrate, measure complete training, evaluation, storage and restart costs, run the independent planning sample and two fresh rehearsal bundles. Resolve failures before confirmation. Freeze hashes of tasks, seeds, contrasts, thresholds, analysis, budget, failure rules and enabled secondary panels in a timestamped preregistration.
