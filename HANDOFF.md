@@ -1,35 +1,44 @@
 # Handoff for the next agent or teammate
 
-**Read first:** [progress.md](progress.md) (status, open checklist, dated history), then [README.md](README.md) (folder map).
+## TL;DR
+- **Project:** turn P4's learning-science-for-LM-training work into one shared paper with three directions: **spacing**, **interleaving** (blocked vs. interleaved skills) and **mastery-gated curricula**. Amy and Eric co-write it.
+- **Read first:** [progress.md](progress.md) for status, the open checklist and dated history, then [README.md](README.md) for the folder map. If `HANDOFF_LOCAL.md` exists on your machine, read it next. It covers files that are deliberately not on GitHub.
+- **Current state (2026-12-24):**
+  - **Spacing:** run by Eric; results not yet on GitHub.
+  - **Interleaving and mastery gating:** plans revised to reviewer standard; **nothing built or run. Do not start building until Amy says so.**
+  - **Compute:** none running. The plan is MIT ORCD ([plans/compute_orcd.md](plans/compute_orcd.md)).
 
-## Ignore all synthetic-student material
-The team is **not** doing the synthetic-student work. Don't use it, cite it, summarise it or carry it into any paper, plan or note. It still appears in two unmodified originals, which are kept on purpose:
-- `original/P4 Validating Learning Science - Final Report.docx`: Test 04 is the synthetic-student section. Skip it. Our markdown copy, [paper/source/P4_final_report.md](paper/source/P4_final_report.md), already omits it.
-- `original/onepager/P4_onepager.html`: one synthetic-student paragraph. Skip it.
+## Rules
+1. **If it is not on GitHub, it is not done.** Unpushed results, or code that exists only in a report, count as not done.
+2. **Don't rerun experiments a teammate already ran.** New experiments build on stored outputs and checkpoints.
+3. **Commit and push to `p4-publication` after each major update.** But this repository (`edu-llm/OLMo-core`) is **public**. Never push unpublished results, a teammate's unreleased paper, or anything not already public without asking Amy. Anything already on GitHub is fine to push again.
+4. **Never touch `original/`.** Don't edit `paper/source/` either; those are the team's originals and their Markdown copies.
+5. **Paper prose:** follow the `scientific-writing` skill (`.claude/skills/`, local only):
+   - no em-dashes and no hype;
+   - claims no stronger than the evidence;
+   - every number traceable;
+   - `[CITE:]`/`[TODO:]`/`[CHECK:]` placeholders instead of guesses.
 
-The separate synthetic-student documents are not in this repository.
+   Paper edits need Amy's go-ahead. Log every substantial paper edit in progress.md.
+6. **Ignore all synthetic-student material.** It appears only in two untouched originals: Test 04 of the Final Report .docx, and one paragraph of `original/onepager/P4_onepager.html`.
+7. **Citations about human spacing research** follow [research/notes/12_human_literature_citations.md](research/notes/12_human_literature_citations.md).
+8. **Every Markdown file starts with a TL;DR.** Keep links relative.
 
 ## Where things are
 | Need | Go to |
 |---|---|
-| The papers being turned into publications | [paper/source/](paper/source/): spacing whitepaper; Final Report (Test 02 interleaving, Test 03 mastery gating) |
-| New paper text to assemble from | [paper/drafts/P4_spacing_paper_sections.md](paper/drafts/P4_spacing_paper_sections.md) ([PILOT] / [BOTH] / [RERUN] section versions) |
-| Experiment plans | [plans/](plans/): spacing and interleaving reruns (Part 3 covers implementation independent of the compute pipeline); mastery-gated curricula |
-| Literature, verified citations (APA with URLs), top-10 papers to add | [research/research.md](research/research.md) |
-| What the code actually did vs. what the papers say | [research/methods_verification.md](research/methods_verification.md) |
-| Detailed notes 00–11 (incl. 11: compute pipelines) | [research/notes/](research/notes/) |
-| Team originals, never edited | [original/](original/) |
+| Interleaving plan (revised 2026-12-20) | [plans/PRD_spacing_interleaving_reruns.md](plans/PRD_spacing_interleaving_reruns.md) Part 2 |
+| Mastery-gating plan (revised 2026-12-20, §0 is binding) | [plans/PRD_mastery_gated_curriculum.md](plans/PRD_mastery_gated_curriculum.md) |
+| Spacing plans and amendments (October; the spacing runner's design history) | Part 1 of the same PRD; `plans/spacing_*` |
+| Spacing experiment code (FarmShare Slurm runner) | [experiments/spacing_rerun/](experiments/spacing_rerun/) |
+| Compute plan (MIT ORCD, plain Slurm; the old `edullm` CLI is retired, last present at commit `78197c25`) | [plans/compute_orcd.md](plans/compute_orcd.md) |
+| Literature and verified citations | [research/research.md](research/research.md), [research/notes/](research/notes/) (01 and 09: citation checks; 12: human-literature citation rules) |
+| What the summer code did vs. what the reports claim | [research/methods_verification.md](research/methods_verification.md) |
+| Team originals (never edit) | [original/](original/) |
 
-## Working rules
-- **Don't edit `paper/source/` without the team's go-ahead.** Write new text in `paper/drafts/`.
-- **Writing:**
-  - no em-dashes;
-  - no hype or filler phrases;
-  - claims no stronger than the evidence;
-  - every number traceable to code, logs or a verified citation;
-  - `[CITE:]`, `[TODO:]` or `[CHECK:]` placeholders instead of guesses.
+## Next steps (only when Amy approves)
+- **Interleaving, phase I0 (no compute):** low-similarity skill generator, Williams-square orders, cyclic, blocked and replay schedules, a skill-confusion classifier, evaluation every 16 updates, an interference skill, and CPU tests. Extend `generate_data.py`/`train_compare.py` from branch `p4/blocked-vs-interleaved` (commit `d6a71ab`).
+- **Mastery gating, Phase 0 (no compute):** write the variable-chain generators (disjoint name sets for gate probes and the sealed exam), a Wilson-bound gate, the 7 core schedules, per-skill token logging, and CPU tests. No summer code exists.
+- **Compute:** confirm ORCD access and the current `mit_normal_gpu` limits, then port the Slurm template ([compute_orcd.md](plans/compute_orcd.md)).
 
-  (These rules come from a local writing skill that isn't committed here.)
-- **Never reproduce the known errors** listed in progress.md's checklist and in research/methods_verification.md (e.g. misused citations; the pilot evaluation set described as "held-out paraphrases").
-- **Every Markdown file starts with a TL;DR.** Keep progress.md's checklist and history up to date, and keep links relative.
-- **Experiment code** lives on other branches of this repository (`anshulm/fictionalqa-review`, `p4/blocked-vs-interleaved`). The AWS platform is retired; see research/notes/11.
+Work on a new branch per study. `main` is what's deployed; merge only with approval.
