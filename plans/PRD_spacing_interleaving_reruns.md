@@ -304,15 +304,15 @@ All phases require approval. See [ORCD plan](compute_orcd.md). Do not infer runt
 
 ## 2.6 Research priorities and publication scope
 
-**P0, required for the schedule study.** Keep the six original-set arms, matched-delay probes, common suffix and independent order-balanced bundles. In the report, distinguish a skill that never reached high accuracy from one that declined after reaching it. Plot accuracy by cumulative skill exposures as well as global updates. A single low final score cannot distinguish the two. Archive the exact launch commit and environment, input and schedule digests, result schema version, run arguments, order, seed, prediction IDs and scoring script. Check that re-aggregating predictions recovers the stored counts before releasing a result.
+**Core study.** Keep the six original-set arms, matched-delay probes, common suffix and independent order-balanced bundles. In the report, distinguish a skill that never reached high accuracy from one that declined after reaching it. Plot accuracy by cumulative skill exposures as well as global updates. A single low final score cannot distinguish the two. Archive the exact launch commit and environment, input and schedule digests, result schema version, run arguments, order, seed, prediction IDs and scoring script. Check that re-aggregating predictions recovers the stored counts before releasing a result.
 
-**P1, most informative extensions, in order:**
+**Recommended extensions, in priority order:**
 
 1. **Measure immediate interference without new training arms.** At the first switch after each skill's 32nd, 64th, … batch, score that just-trained skill immediately before and after one update on the next skill, where both checkpoints exist. Omit the terminal switch into the buffer and log missing opportunities. Use identical read-only items and record both rule IDs. Report within-bundle changes in loss and accuracy, averaged over shared exposure milestones and directed transitions, with counts. Compare with subsequent matched-delay retention. This measures local change, not the counterfactual effect of choosing a different next skill. Freeze this extra evaluation grid and cost before I2 or defer it.
 2. **Test similarity as a moderator.** Use the qualified I-H3 panel (§2.3) before claiming that similar skills benefit more. Without this panel, restrict conclusions to the original quartet. Decide inclusion before confirmation, not after inspecting I-H1.
 3. **Test transfer to a pretrained model.** Start with one prespecified Pythia size (160M) on `INT`, `CYC-32` and `CYC-32+R`. Measure baseline accuracy and check for ceiling effects on development items. A difference from the primary model mixes architecture, tokenizer and initialization. To attribute a difference to pretraining, include a random-init counterpart with the same Pythia configuration and tokenizer.
 
-**P2, future work.** Use alternate bracket mappings and all 24 orders to test cue and transition dependence, then a paired `β₁=0` diagnostic for optimizer memory. A 410M replication or transfer-weighted ordering study needs its own cost and power plan. These are not required for the original-set estimate.
+**Future work.** Use alternate bracket mappings and all 24 orders to test cue and transition dependence, then a paired `β₁=0` diagnostic for optimizer memory. A 410M replication or transfer-weighted ordering study needs its own cost and power plan. These are not required for the original-set estimate.
 
 **Publication decision.** This study can stand alone if it explains when switching helps and what remains after matching recent exposure. Combine it with another study only if they test a common prediction with comparable outcomes. Shared project membership alone is not a reason to combine results. Keep all planned contrasts and failures visible regardless of paper boundaries.
 
@@ -351,7 +351,7 @@ This is drawn from what every org pipeline required (research/notes/11, "What a 
 2. **Runs from a pushed commit**, with pinned dependencies (torch, transformers, peft, OLMo-core revision) and an optional Dockerfile that starts `ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`.
 3. **Run id and output locations from arguments or environment variables**, accepting both local paths and `s3://` URIs, so `EDULLM_RUN_ID` / `EDULLM_CHECKPOINT_DIR` / `EDULLM_OUTPUT_PREFIX` can be mapped in if a platform returns.
 4. **Resumable**, via `--resume auto` from the latest checkpoint, and safe under Slurm requeue or preemption.
-5. **W&B logging** to entity `eduLLM` with a P4 project, the study as the group, and a deterministic run name. Results files are also written locally and optionally uploaded as W&B artifacts, the fallback P1 used once S3 was gone.
+5. **W&B logging** to entity `eduLLM` with a P4 project, the study as the group, and a deterministic run name. Results files are also written locally and optionally uploaded as W&B artifacts, the fallback the P1 subteam used once S3 was gone.
 6. **A `--dry-run` / smoke config** that resolves data and prints the plan without training.
 7. **Caches on scratch storage** (HF, torch), explicit precision, and no secrets in git.
 

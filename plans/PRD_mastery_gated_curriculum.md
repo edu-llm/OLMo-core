@@ -157,9 +157,11 @@ Freeze checkpoints every 10% of `B` including baseline, plus 25% and each unlock
 
 ## 6. Research priorities
 
-**P0, required for this proposal.** The ten schedules, exact shuffle, reciprocal yoking, gate stability and cost accounting above stand alone. No transfer matrix, inherited pilot or separate spacing paper is necessary.
+### Core study
 
-### P1: most informative follow-ups, in order
+The ten schedules, exact shuffle, reciprocal yoking, gate stability and cost accounting above stand alone. No transfer matrix, inherited pilot or separate spacing paper is necessary.
+
+### Recommended extensions, in priority order
 
 1. **What does restricting access add?** Compare unrestricted `TRACK` with the same scorer restricted to admitted streams. Use two opening rules (fixed clock or §4 probes) crossed with two orders (natural or one prespecified scramble). Round clock boundaries to whole windows and use the same quotas in both orders. Evaluate all depths on the same fresh probes each window in all arms; only the probe mask reads its current frontier score to decide admission. Apply §4 to stage position, not depth number. For `q` eligible streams, replace six by `q` in §3.5; sample uniformly among them while any has fewer than two windows of data. Report each masked-minus-unrestricted difference, gate-minus-clock by order and their interaction, stalls and coverage. This tests sensitivity to a supplied order, not whether that order is logically necessary. Report diagnostic probe costs separately from what each deployed policy needs.
 2. **Does a softer gate preserve the benefit without starvation?** Compare strict exclusion with reserving 5% of all slots for not-yet-admitted depths, keeping replay slots unchanged and subtracting exploration from the frontier. Return those slots to the frontier after the last unlock. Use the same threshold, probe streams, budget and supplied order. Measure recovery from stalls alongside early-skill retention. This is a look-ahead intervention, not more replay.
@@ -167,7 +169,7 @@ Freeze checkpoints every 10% of `B` including baseline, plus 25% and each unlock
 
 Freeze any chosen extension, independent seeds and error-control plan separately. These are not extra opportunities to rescue H1.
 
-### P2: future transfer experiments
+### Future work: transfer experiments
 
 [Ding & Ye (August 2026), §§4–6 and §9](https://arxiv.org/html/2608.17268v1) study transfer-aware dynamic curriculum sampling (TDCS). Their main LoRA comparisons use Curriculum, Random and Mix on Sudoku, iGSM and KodCode. They also examine harder-example adjustment and allocation weights. Their conclusion proposes broader optimization settings and scheduling methods. The questions below are **our extensions**, not findings or author promises. They do not expand the core without approval.
 
