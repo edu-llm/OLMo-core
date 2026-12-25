@@ -314,6 +314,8 @@ All phases require approval. See [ORCD plan](compute_orcd.md). Do not infer runt
 
 **Future work.** Use alternate bracket mappings and all 24 orders to test cue and transition dependence, then a paired `β₁=0` diagnostic for optimizer memory. A 410M replication or transfer-weighted ordering study needs its own cost and power plan. These are not required for the original-set estimate.
 
+**Can gradients predict when interleaving helps?** The [shared transfer study, §4](PRD_transfer_aware_scheduling.md#4-recommended-extension-can-gradients-predict-when-interleaving-helps) measures conflict between rules before the schedules diverge, then tests whether it predicts the `INT − CYC-32` accuracy gap on fresh runs. Its shared warmup is specific to the follow-up, not part of I-H1.
+
 **Publication decision.** This study can stand alone if it explains when switching helps and what remains after matching recent exposure. Combine it with another study only if they test a common prediction with comparable outcomes. Shared project membership alone is not a reason to combine results. Keep all planned contrasts and failures visible regardless of paper boundaries.
 
 

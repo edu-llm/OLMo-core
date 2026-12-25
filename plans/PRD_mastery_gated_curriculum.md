@@ -171,6 +171,8 @@ Freeze any chosen extension, independent seeds and error-control plan separately
 
 ### Future work: transfer experiments
 
+The [shared transfer study](PRD_transfer_aware_scheduling.md) first checks whether a gradient warning predicts harm. It then tests whether redirecting review when the gate says to advance improves delayed retention. A separate comparison evaluates mastery, progress and transfer as full scheduling policies.
+
 [Ding & Ye (August 2026), §§4–6 and §9](https://arxiv.org/html/2608.17268v1) study transfer-aware dynamic curriculum sampling (TDCS). Their main LoRA comparisons use Curriculum, Random and Mix on Sudoku, iGSM and KodCode. They also examine harder-example adjustment and allocation weights. Their conclusion proposes broader optimization settings and scheduling methods. The questions below are **our extensions**, not findings or author promises. They do not expand the core without approval.
 
 1. **Can a learned schedule be reused?** Compare online transfer-based sampling with reciprocal cross-seed replay of its exact depth tape, its own per-seed matched shuffle and a development-frozen clock. Use §3.3 pairing and §5.2 inference. Report both schedule divergence and accuracy per unit of compute. If replay transfers well, online measurement might be unnecessary in this regime. Test equivalence rather than inferring it from a null.
