@@ -6,7 +6,7 @@
 ## TL;DR
 
 - **Question:** Does switching to harder examples when this particular model is ready improve accuracy at a fixed training budget? Compare against a tuned timetable, another model's timetable and a shuffle of the very same examples.
-- **Scope:** one from-scratch decoder (target ~85M), one synthetic variable-chain task, nine schedules. A no-replay clock completes the replay comparison. A deepest-only arm tests whether easier supervision helps. The summer numbers cannot be verified and are not results of this protocol.
+- **Scope:** one from-scratch decoder (target ~85M), one synthetic variable-chain task, ten proposed schedules. A graph-free adaptive policy tests whether the gate is competitive with a learner that also responds to progress. The summer pilots are motivation only, not required inputs.
 - **Primary outcome:** mean held-out accuracy across six depths on familiar-format items. Novel names, additional distractors and longer chains are separate tests. No calibration on the final exam.
 - **Status:** every threshold, budget and sample size below is a proposal until frozen. Implementation and experiments require separate approval. No cost or publication outcome is guaranteed.
 
@@ -14,7 +14,14 @@
 
 This integrated protocol replaces the October plan and December 20 amendment, including the older arm counts, decision rules and cost estimates. The [code audit, Part III](../research/methods_verification.md) recovered no reproducible package for the two summer pilots. The report's planned seed count is not evidence of completed replicates. Without seed-level outputs one cannot label a six-point gap either reliable or “within noise”.
 
-Kohli et al. (2026) already used a held-out accuracy threshold and continued training on earlier hops. Wang et al. (2025) studied a specific permutation-composition problem; their bounds do not establish prerequisites in our generator. Ding & Ye (2026) adapt the mixture using transfer across difficulty levels (§6). Our proposed comparison is narrower: does **matching a schedule to the learner that generated it** matter, and how much can ordering alone explain? This is not a priority claim.
+Kohli et al. (2026) already used a held-out accuracy threshold and continued training on earlier hops. Wang et al. (2025) studied a specific permutation-composition problem; their bounds do not establish prerequisites in our generator. Our question is whether **matching a schedule to the learner that generated it** matters, and how much ordering alone explains. Transfer-weighted sampling (§6) is optional, not the basis of the study.
+
+### What would count as evidence?
+
+- **Timing:** compare the gate to a tuned clock on the same proposed order. **Personalization:** exchange timetables between independent learners. **Ordering:** shuffle the exact examples. **Practical competitiveness:** compare with an adaptive policy that has no prerequisite graph. Beating a uniform shuffle alone cannot distinguish these explanations.
+- **Structure:** the core gate and clock both assume shallow-to-deep progression. Neither comparison isolates the value of knowing a graph. A claim about prerequisite information requires the matched policy ablation in §6. A chain of six query depths is not evidence about the cost of discovering dependencies in a general corpus.
+- **Efficiency:** distinguish unique examples, token presentations including repeats, and total compute to reach a fixed target. A lower bound on information needed for accurate prediction is not a lower bound on optimizer updates. Record what each policy knows, including labels, probe feedback, depth metadata and any prior ordering. Do not treat external supervision as free.
+- **Publication:** plan this as a self-contained study. Base claims on the new registered runs, not historical summaries, a teammate's checkpoints or results of another P4 study. A combined paper would require a common testable prediction, not just a shared theme.
 
 ## 1. Task and checks for shortcuts
 
@@ -39,7 +46,7 @@ Use separate seeded streams, immutable split manifests and distinct examples. Gr
 
 | Role | Contents | Permitted use |
 |---|---|---|
-| Train | Fresh items from A, independent stream per queried depth | Gradient updates only |
+| Train | Fresh items from A, independent stream per queried depth | Gradient updates; `TRACK` also aggregates the losses from those updates |
 | Gate probes G | Fresh held-out A items, standard distractors, indexed by seed, depth and look | Advancement only; never optimize on probe items |
 | Development exam D | Independent examples mirroring every test condition; B for unfamiliar names | Generator calibration, tuning, variance planning and rehearsal on separate nonconfirmation seeds |
 | Sealed exam E | New examples, C for unfamiliar names, answers withheld through training | Score frozen checkpoints offline only after all confirmation schedules, retries and exclusions are locked |
@@ -66,7 +73,7 @@ Each depth has a deterministic data stream: the i-th example at depth k is ident
 
 `+R` means **new examples of previously unlocked depths**, not repeating old records. From the second stage onward reserve exactly 25% of each batch for prior depths, distributed by a seeded balanced rotation, and use the rest for the frontier. At depth one use 100% frontier. Keep this rule fixed for the gate and both clocks. Different transition times can change cumulative replay dose; report it. At the last depth continue the same policy to `B`.
 
-### 3.2 Nine core schedules
+### 3.2 Ten core schedules
 
 | Arm | Construction | Interpretation |
 |---|---|---|
@@ -74,6 +81,7 @@ Each depth has a deterministic data stream: the i-th example at depth k is ident
 | `CLOCK-T+R` | Fixed stage quotas chosen on D, same replay rule. | Deployable tuned alternative; timing and allocation can differ |
 | `CLOCK-Y+R` | Follow another seed's `GATE+R` frontier and per-slot depth tape, including stalls. | Does a timetable work better on the model that generated it? |
 | `SHUF-MM` | Shuffle the exact training records from this seed's `GATE+R` (§3.4). | Does order matter conditional on the realized allocation? |
+| `TRACK` | Allocate by recent learning progress without a supplied order or hard exclusions (§3.5). | Practical graph-free alternative, not an optimal scheduler |
 | `GATE` | Same threshold and probe rule as `GATE+R`, no replay; compute its own switches. | Effect of enabling replay in the adaptive policy |
 | `CLOCK-T` | Same quotas as `CLOCK-T+R`, no replay. | Completes the gate/clock × replay/no-replay comparison |
 | `SHUF` | Allocate equally to depths 1–6, then shuffle from step zero. | Broad uniform baseline |
@@ -86,7 +94,7 @@ For `SHUF`, distribute any leftover slots in a frozen seed-specific order. For r
 
 A yoke links two units. Here a donor model's progress sets the recipient model's clock. If A unlocks depth 3 at update 800, B's yoked run unlocks it at 800, whether B is ready or not. The clock is the scheduling rule; the yoked baseline is the model trained under that rule.
 
-- Before viewing any scores, randomly partition independent seeds into **disjoint pairs** `(A,B)`. First record both gated schedules. Then run A on B's schedule and B on A's. Transfer only the depth and frontier tape, never weights, examples, answers or probe scores. Each recipient starts from its own original state and consumes its own streams. No donor reuse across pairs.
+- Before viewing any scores, randomly partition independent seeds into **disjoint pairs** `(A,B)`. Within each pair, use the same replay-slot rotation indexed by frontier and update so that identical switch times produce identical depth tapes. Keep model, training and probe seeds independent across partners. First record both gated schedules. Then run A on B's schedule and B on A's. Transfer only the depth and frontier tape, never weights, examples, answers or probe scores. Each recipient starts from its own original state and consumes its own streams. No donor reuse across pairs.
 - The exchange preserves the pair's distribution of schedules and replay counts, not each recipient's allocation. For each depth report unlock fraction, censored switch times, fraction of differing frontier steps, and absolute donor/recipient timing differences when both unlock. If the two tapes coincide there is no timing contrast. Retain identical schedules and stalls in the analysis.
 - **Same-seed replay is an implementation check only.** Replaying one's own tape with the same random streams should reproduce the trajectory. Isolate probe RNG and verify model and optimizer digests on deterministic hardware during rehearsal. A mismatch blocks confirmation until explained.
 - Yoking can produce differences from donor/recipient mismatch (Church, 1964). Do not assume a fixed direction or treat a nonsignificant result as proof against adaptation. Interpret alongside the tuned clock, exact shuffle and observed variation in switching.
@@ -97,13 +105,23 @@ After each `GATE+R` run, freeze its ordered example manifest. Uniformly permute 
 
 This is an offline control that uses information from the completed run, not a deployable algorithm. It changes temporal order and batch composition together. A tie does not prove that allocation caused an advantage. A separately frozen mixture derived from development averages would answer a different deployment question.
 
+### 3.5 Graph-free progress tracker
+
+`TRACK` receives six opaque stream IDs and the losses on examples it actually trains on. Randomize the ID-to-depth mapping per seed. The scheduler cannot use numeric depth, prerequisite edges, unseen labels, G, D or E at runtime. It knows the task partition, so this is not unsupervised discovery of skills. The model receives the same prompts as in every other arm.
+
+1. Split training into the same 50 equal update windows as the gate. Use a balanced mixture for the first two. For each stream, compute mean pre-update answer loss on its training examples in each window. Log sample counts. A moving training loss is a cheap signal, not a held-out mastery measurement.
+2. For window `t+1`, set `s_k = |L(k,t) − L(k,t−1)|`. Absolute change lets either improvement or regression attract training. Allocate probability `ε/6 + (1−ε) s_k / sum(s)` to stream `k`, or uniform if all scores vanish. Reserve at least one example per stream per window by choosing a window large enough that the minimum expected quota is ≥1. Use largest-remainder rounding with seeded ties, shuffle the labels within the window, and consume each stream in order. No full-data rescoring.
+3. Tune `ε ∈ {0.10, 0.25, 0.50}` under the same development rule as §4. Report realized proportions, fluctuations, stream starvation checks and scheduler overhead. If progress is mostly measurement noise, show this rather than changing the rule after seeing confirmation scores.
+
+This is a specific progress-based comparator inspired by Graves et al. (2017) and Matiisen et al. (2020), not a reproduction of either algorithm. It differs from `GATE+R` in the signal, allocation and access constraints. H5 compares the whole policies. Do not attribute a difference solely to a prerequisite graph.
+
 ## 4. Gate, tuning and failure handling
 
 1. Start at depth 1. After each 2% of `B`, evaluate 256 fresh G items at the current frontier. Use the lower end of the two-sided 95% Wilson interval (`z=1.96`). Require it to meet `τ` at **two consecutive looks** on that depth. A failed look resets the streak. Advance by at most one depth on the following update and reset the streak. No advance at the terminal look. At depth 6 no further unlock is needed.
 2. Record successes, sample size, bound, threshold, streak, decision and probe cost at every look. No probe reuse across looks. This is a policy heuristic, **not** a 95% guarantee over repeated testing. Before making an inferential mastery claim, specify a separate sequentially valid procedure and its error target. Measure post-unlock regressions on independent offline checkpoints.
 3. If a gate stalls, stay at its frontier to `B`. Never force an unlock, change `τ`, discard the seed, or score only unlocked depths. Record unobserved unlocks as right-censored. A stall is a policy outcome, not infrastructure failure.
-4. Tune on the same three development seeds using mean standard-panel D macro accuracy at `B`. Gate candidates: `τ ∈ {0.80, 0.90, 0.97}`. Clock candidates: six stage lengths proportional to `(1,1,1,1,1,1)`, `(1,2,3,4,5,6)` or `(6,5,4,3,2,1)`. Round cumulative boundaries to nearest whole update, ties up. Require nonempty stages. Use the first listed candidate on exact ties. Freeze both choices, including for their no-replay ablations.
-5. Optional **policy optimization** study: cross each candidate list with `ρ ∈ {0.10, 0.25, 0.50}` using equal tuning budgets and batches divisible by 20. If policies select different replay rates, their difference is a whole-policy effect, not the matched-rule primary comparison. Do not pool it with the core.
+4. Tune `GATE+R`, `CLOCK-T+R` and `TRACK` on the same three development seeds using mean standard-panel D macro accuracy at `B`. Gate candidates: `τ ∈ {0.80, 0.90, 0.97}`. Clock candidates: six stage lengths proportional to `(1,1,1,1,1,1)`, `(1,2,3,4,5,6)` or `(6,5,4,3,2,1)`. Round cumulative boundaries to nearest whole update, ties up. Require nonempty stages. Use §3.5 for tracker candidates. Use the first listed candidate on exact ties. Freeze all choices; the no-replay ablations inherit the corresponding gate and clock settings.
+5. Optional **policy optimization** study: cross the gate and clock candidate lists with replay rates `ρ ∈ {0.10, 0.25, 0.50}` using equal tuning budgets and batches divisible by 20. If policies select different replay rates, their difference is a whole-policy effect, not the matched-rule primary comparison. Do not pool it with the core.
 
 ## 5. Outcomes, inference and decision rules
 
@@ -115,24 +133,45 @@ This is an offline control that uses information from the completed run, not a d
 - **H2, replay interaction:** `[Y(GATE+R) − Y(GATE)] − [Y(CLOCK-T+R) − Y(CLOCK-T)]`. The gate can change its unlock times in response to replay. This measures policy interaction, not replay at identical switches. Report depth 1–2 retention separately.
 - **H3a–c, equivalence:** test the three prespecified differences from H1 separately within `±δ` by two one-sided tests (TOST). Specify the comparator in each conclusion: tuned clock (practical alternative), yoked clock (schedule portability under observed variation), or exact shuffle (order conditional on allocation). Do not select the “best” comparator after observing outcomes. If switching times barely vary, even precise equivalence to the yoked clock says little about learners with different needs.
 - **H4, shallow supervision:** compare `MIX − DEEP` on depth-6 accuracy at `B`. An advantage supports including shallow queries at this budget. It does not prove all six depths are prerequisites. Show `SHUF`, gate and clock depth profiles for context.
+- **H5, adaptive alternative:** `Y(GATE+R) − Y(TRACK)` at the same training-token budget. Report the separate cost comparison in §5.4 even when the accuracy contrast is positive. H1 can pass while `TRACK` matches or beats the gate. In that case restrict H1 to its named controls; no general advantage over adaptive scheduling follows.
 
-Use Holm across five secondary tests (two-sided H2 and H4; the larger one-sided p-value for each of H3a–c). Report unadjusted 90% equivalence intervals and adjusted decisions. A failed H1 does not imply equivalence. Report separately how the gate compares to each control, with uncertainty, even if the conjunction fails.
+Use Holm across six secondary tests (two-sided H2, H4 and H5; the larger one-sided p-value for each of H3a–c). Report unadjusted 90% equivalence intervals and adjusted decisions. A failed H1 does not imply equivalence. Report separately how the gate compares to each control, with uncertainty, even if the conjunction fails.
 
 ### 5.2 Independent units and planning
 
 - For every contrast, compute differences within seed, then average the two differences in each reciprocal donor pair. Use these **independent pair means** for t intervals and tests (`m−1` degrees of freedom for `m` pairs), not `2m` independent seeds, items or checkpoints. Report all seed values, two-sided 95% intervals and a pair-resampling sensitivity. Report the proportion of positive pair differences descriptively.
 - Separate tuning, variance planning, rehearsal and confirmation seeds. Use at least six independent planning pairs with frozen settings on D. Estimate the SD of each primary pair difference conservatively using its one-sided 90% upper confidence bound under a normal approximation. Show sensitivity to larger SDs. Two rehearsal seeds alone do not justify sample size.
-- Retain the proposed ceiling of 20 confirmation seeds (10 pairs) unless separately approved. Choose the smallest feasible number of pairs giving ≥80% power for **joint** H1 under a stated alternative (proposal: `2δ` on every contrast). A conservative rule requires each one-sided test to have power ≥`1−0.20/3`, bounding the chance of any failure without assuming independence. Report equivalence power at zero for each H3 test at the conservative first Holm threshold `.05/5`. If H1 is infeasible under the seed or cost ceiling, preregister estimation-only; do not promise a definitive null or add seeds after inspection.
+- Retain the proposed ceiling of 20 confirmation seeds (10 pairs) unless separately approved. Choose the smallest feasible number of pairs giving ≥80% power for **joint** H1 under a stated alternative (proposal: `2δ` on every contrast). A conservative rule requires each one-sided test to have power ≥`1−0.20/3`, bounding the chance of any failure without assuming independence. Report equivalence power at zero for each H3 test at the conservative first Holm threshold `.05/6`. If H1 is infeasible under the seed or cost ceiling, preregister estimation-only; do not promise a definitive null or add seeds after inspection.
 
 ### 5.3 Secondary trajectories
 
 Freeze checkpoints every 10% of `B` including baseline, plus 25% and each unlock. Score them offline, never for training decisions. Show depth-specific changes from first unlock of the next depth to `B` where defined, with coverage. Report macro accuracy at 25%, 50% and 100%, normalized trapezoidal area under the common 10% grid, and first grid crossing of 80% depth-6 accuracy, censored at `B`. Show the fraction reaching target; never average only successful runs. Report equal-token and measured probe-inclusive cost curves separately. These are descriptive.
 
-## 6. Optional follow-up: transfer versus readiness
+### 5.4 Cost and gate reliability
+
+**Charge costs to their users.** Keep the equal-token primary endpoint. Separately record cumulative training FLOPs, controller and probe FLOPs, GPU time and end-to-end time on matched hardware. Charge held-out forward passes to the arm requesting them, and loss collection, sampling and synchronization to the tracker. Report common offline audits separately. Record one-time design, tuning and graph construction costs separately from recurring costs; show both a single use and reuse across a prespecified number of runs. `CLOCK-Y+R` and `SHUF-MM` require a donor run and are not zero-cost ways to discover a schedule.
+
+**Proposed descriptive efficiency endpoint:** freeze a common macro-accuracy target on D before confirmation, plus a common recurring FLOP cap no higher than the smallest planned total across deployable arms. For `GATE+R`, `CLOCK-T+R`, `SHUF` and `TRACK`, report accuracy at the last 10% grid checkpoint within the cap and its actual cost. Also find the first two consecutive grid evaluations above target and charge through the second. Report the fraction succeeding by the cap and mean capped cost (nonattainers charged the cap). Use all seeds; report shortfalls in realized coverage rather than extrapolating. Distinguish offline cost-to-target estimates from deployable stopping rules, which would need paid monitoring. No speedup claim from accuracy at `B` alone.
+
+**Separate measurement noise from actual change.** At each common checkpoint after training, score two independent nonoverlapping panels of 256 items per depth, drawn from a reserved diagnostic partition of E and fixed across checkpoints. Apply the single-look gate criterion to both. Report same-checkpoint panel disagreement separately from consecutive-checkpoint flips on the same panel, stratified by distance to threshold. Show signed score changes, both directions of crossing and all depths, including those that never pass. A threshold flip is not proof that the previous decision was wrong. The two-look policy is evaluated from its actual G decision log. Keep all diagnostic scores offline.
+
+## 6. Research priorities
+
+**P0, required for this proposal.** The ten schedules, exact shuffle, reciprocal yoking, gate stability and cost accounting above stand alone. No transfer matrix, inherited pilot or separate spacing paper is necessary.
+
+### P1: most informative follow-ups, in order
+
+1. **What does restricting access add?** Compare unrestricted `TRACK` with the same scorer restricted to admitted streams. Use two opening rules (fixed clock or §4 probes) crossed with two orders (natural or one prespecified scramble). Round clock boundaries to whole windows and use the same quotas in both orders. Evaluate all depths on the same fresh probes each window in all arms; only the probe mask reads its current frontier score to decide admission. Apply §4 to stage position, not depth number. For `q` eligible streams, replace six by `q` in §3.5; sample uniformly among them while any has fewer than two windows of data. Report each masked-minus-unrestricted difference, gate-minus-clock by order and their interaction, stalls and coverage. This tests sensitivity to a supplied order, not whether that order is logically necessary. Report diagnostic probe costs separately from what each deployed policy needs.
+2. **Does a softer gate preserve the benefit without starvation?** Compare strict exclusion with reserving 5% of all slots for not-yet-admitted depths, keeping replay slots unchanged and subtracting exploration from the frontier. Return those slots to the frontier after the last unlock. Use the same threshold, probe streams, budget and supplied order. Measure recovery from stalls alongside early-skill retention. This is a look-ahead intervention, not more replay.
+3. **Can better preparation reduce the cost of learning arbitrary facts?** In a separate synthetic task, teach a reusable lookup format on disjoint practice entities, then assign fresh entities independent random digit labels. Compare a front-loaded versus distributed practice budget, ending practice before a matched target-fact block. Keep practice multiset, total pre-block updates, filler, target order, exposure counts and final lags identical. Use a common mixture of practice and filler with only their order changed. Score held-out query forms for trained entities after fixed exposure counts and include never-taught entities as a chance control. Compare the number of presentations needed for a prespecified accuracy, charging preparation too. This tests whether preparation changes uptake of unpredictable labels, not whether order creates information. A fixed-order effect would motivate a separate gate-versus-tracker test, not prove a gating advantage.
+
+Freeze any chosen extension, independent seeds and error-control plan separately. These are not extra opportunities to rescue H1.
+
+### P2: future transfer experiments
 
 [Ding & Ye (August 2026), §§4–6 and §9](https://arxiv.org/html/2608.17268v1) study transfer-aware dynamic curriculum sampling (TDCS). Their main LoRA comparisons use Curriculum, Random and Mix on Sudoku, iGSM and KodCode. They also examine harder-example adjustment and allocation weights. Their conclusion proposes broader optimization settings and scheduling methods. The questions below are **our extensions**, not findings or author promises. They do not expand the core without approval.
 
-1. **Can a learned schedule be reused?** Highest priority. Compare online transfer-based sampling with reciprocal cross-seed replay of its exact depth tape, its own per-seed matched shuffle and a development-frozen clock. Use §3.3 pairing and §5.2 inference. Report both schedule divergence and accuracy per unit of compute. If replay transfers well, online measurement might be unnecessary in this regime. Test equivalence rather than inferring it from a null.
+1. **Can a learned schedule be reused?** Compare online transfer-based sampling with reciprocal cross-seed replay of its exact depth tape, its own per-seed matched shuffle and a development-frozen clock. Use §3.3 pairing and §5.2 inference. Report both schedule divergence and accuracy per unit of compute. If replay transfers well, online measurement might be unnecessary in this regime. Test equivalence rather than inferring it from a null.
 2. **When do readiness and transfer disagree?** At fixed checkpoints, use independent diagnostic examples to estimate `Re(i,j) = (g_i · g_j)/(g_i · g_i)` for target depth `i` and update depth `j` (their Eq. 6). Freeze parameter subset, averaging, replicate probe batches and a near-zero denominator rule on D. High probe accuracy at depth `k` need not imply that training on `k+1` preserves earlier skills. Compare predictions to observed held-out loss changes after matched short updates from identical checkpoints. Distinguish noisy first-order gradient alignment from actual AdamW updates.
 3. **Does transfer predict delayed forgetting or just immediate progress?** Compare fixed versus transfer-weighted replay at equal total replay slots, holding unlock times fixed. Separately vary clustered versus spread review at matched per-depth counts and last exposure. Measure old-depth loss immediately and after a fixed shared interference stream. This connects curriculum timing to interleaving without changing the core gate.
 
@@ -143,7 +182,7 @@ Use diagnostic streams independent of E. Any probe of locked harder depths gives
 **After approval only.** Use [ORCD planning guidance](compute_orcd.md). The earlier GPU-hour estimates did not price this design.
 
 - **Phase 0:** validate generator, solver, disjointness, counters, deterministic same-seed replay, crossed donor tapes, gate stalls, token conservation and exact shuffles. Freeze model, tokenizer, optimizer, candidate budgets and selection rules. Benchmark complete arms including evaluation, checkpoint storage, restart and probe costs. Record actual parameters and hardware.
-- **Development:** qualify T1 on D, tune both policies, plan variance and cost, then rehearse all nine arms on one additional donor pair. Budget `9 × 2m` confirmation runs separately from all development and optional work. Confirm checkpoint storage and offline scoring feasibility.
+- **Development:** qualify T1 on D, tune the three policies, plan variance and cost, then rehearse all ten arms on one additional donor pair. Budget `10 × 2m` confirmation runs separately from all development and optional work. Confirm checkpoint storage and offline scoring feasibility, including the diagnostic panels.
 - **Before confirmation:** timestamp and hash the hypotheses, margins, analysis script, sample size, donor pairs, seed and split manifests, failure policy and enabled panels. A failed rehearsal requires documented repair and another independent check. No retrospective preregistration.
 - **Confirmation:** archive schedules, raw decisions, per-depth tokens, model states, predictions, costs and scripted analyses. Retry only documented infrastructure failures from verified state or the identical seed. Preserve every attempt; no replacement of poorly performing learners. If a primary pair remains incomplete, report missingness and available estimates without a confirmatory claim. Release artifacts only after public-repo review.
 - **Deferred:** T2 addition to multi-operand addition, alternate sizes (20M/300M), pretrained models, tuning replay rates, transfer-aware policies and natural domains each require a separate decision and protocol. No extrapolation to human learning, general LM pretraining or larger models from T1 alone.
