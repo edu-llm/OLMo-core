@@ -297,7 +297,7 @@ Keep the original four-rule set for I-H1. Do not label it “high similarity” 
 
 ## 2.5 Phases and acceptance
 
-All phases require approval. Apply the [resource and time checks](compute_orcd.md#feasibility-before-a-training-sweep). Do not infer runtime or job fit from the screening job's 71 seconds, which included only endpoint evaluation.
+All phases require approval. Apply the [resource and time checks](compute_orcd.md#feasibility-before-a-training-sweep) and [W&B and checkpoint requirements](compute_orcd.md#pilot-logging-and-checkpoints). Do not infer runtime or job fit from the screening job's 71 seconds, which included only endpoint evaluation.
 
 **First development pilot: four training runs, then stop.** Use the 162M random-init OLMo, one shared seed bundle and 512 updates per schedule. Start with `INT` and `CYC-32` in order `ABDC`; include `CYC-32+R` and the shuffled calibration baseline within the same pilot cap. Share initial weights, per-skill data and evaluation items. Shuffle batch labels only for the calibration baseline. Include matched-delay probes and the 160-update interference stream in timing. Verify exposure and shared final review where required. Report learning curves, floor and ceiling risk, runtime, memory and storage before proposing other seeds, orders or settings. Do not count pilot runs as confirmation.
 
@@ -357,7 +357,7 @@ This is drawn from what every org pipeline required (research/notes/11, "What a 
 2. **Runs from a pushed commit**, with pinned dependencies (torch, transformers, peft, OLMo-core revision) and an optional Dockerfile that starts `ARG BASE_IMAGE` / `FROM ${BASE_IMAGE}`.
 3. **Run id and output locations from arguments or environment variables**, accepting both local paths and `s3://` URIs, so `EDULLM_RUN_ID` / `EDULLM_CHECKPOINT_DIR` / `EDULLM_OUTPUT_PREFIX` can be mapped in if a platform returns.
 4. **Resumable**, via `--resume auto` from the latest checkpoint, and safe under Slurm requeue or preemption.
-5. **W&B logging** to entity `eduLLM` with a P4 project, the study as the group, and a deterministic run name. Results files are also written locally and optionally uploaded as W&B artifacts, the fallback the P1 subteam used once S3 was gone.
+5. **W&B logging and checkpoint storage** for the new interleaving pilot follow the [pilot operating plan](compute_orcd.md#pilot-logging-and-checkpoints). Log per-skill metrics for each schedule. Retain snapshots at updates 384, 512 and 672 for the proposed 512-update pilot, so the pre-review, pre-interference and post-interference states remain distinguishable. Keep resumable training state and local results independent of W&B.
 6. **A `--dry-run` / smoke config** that resolves data and prints the plan without training.
 7. **Caches on scratch storage** (HF, torch), explicit precision, and no secrets in git.
 
