@@ -13,10 +13,10 @@
 
 - **Why rerun.**
   - **Spacing:** the pilot's review schedule was applied to *document-style batches*, not to individual facts. Only about half of the evaluated facts were ever reviewed, so the expanding-vs-uniform comparison wasn't really tested. The metric also mixes fact memory with format adaptation, and three seeds over one fixed set of 80 items is too thin.
-  - **Interleaving:** there is one run with one order, the blocked arm's result is mostly recency, and the interleaved arm hadn't converged.
+  - **Interleaving:** one order and one seed. The endpoint is consistent with recency; neither prior acquisition nor convergence was measured.
 - **What we run.**
   - **Spacing (S-series):** one 300M-class model with full fine-tuning, five arms, exact per-fact schedules and exposure accounting, independent paired replicates, and several retention delays from each trajectory. Choose replication once from meaningful precision and measured cost. LoRA, another span and 1B are targeted extensions, not a compulsory factorial grid.
-  - **Interleaving (I-series, revised 2026-12-20):** the primary contrast is interleaved vs. *cyclic* blocked training, so forgetting alone can't explain a difference. Also: a skill-confusion mechanism measure, a similarity manipulation, a replay arm, Williams-square orders × seeds (n = 20 paired bundles), a smallest effect of 5 points with equivalence tests, and a preregistration after a rehearsal. Pretrained Pythia is a second model family.
+  - **Interleaving (I-series, revised 2026-12-24):** compare switching every update with 32-update blocks at equal exposure. This estimates the total schedule effect, including recency. Measure acquisition and retention separately, reserve examples for a shared review sequence, and treat confusion and similarity as secondary questions. Design only, pending approval.
 - **Cost.** The original GPU-hour promises were not benchmarked and must not be used as a budget. Measure complete-run training, evaluation and checkpoint costs before confirmation. Spacing uses 5n continuations plus n shared Stage-1 runs, rather than 100 main continuations and an automatic 20-run scale check. CPU validation comes first; every later stage has a measured cost forecast and a scientific reason to proceed. The user prefers a dynamic budget with no hard total cap; avoid unbenchmarked estimates and unjustified grids.
 - **Code location.** The team implements this on `edu-llm/OLMo-core` (branches `anshulm/fictionalqa-review` and `p4/blocked-vs-interleaved`). The publication checkout keeps the paper workspace separate from experiment implementation; experiment code can also be inspected in local remote-tracking git objects.
 - **Pipeline.** The AWS platform is retired, and the P4 code never depended on it. Everything except a thin launcher adapter can be built now; see **Part 3**.
@@ -230,86 +230,75 @@ Cost controls:
 
 # Part 2: Interleaving rerun (Priority 2)
 
-*Revised 2026-12-20 after a reviewer-standard check; supersedes the October 4 version of this Part. Status: proposal, not reviewed by the team, nothing built or run. No interleaving code or results beyond the July screening run exist on GitHub, so under the project rule (not on GitHub = not done) the study starts from that run's code.*
+*Proposal, revised 2026-12-24. This Part supersedes the earlier interleaving protocol. No implementation, rehearsal or training is authorized. Part 1 is unchanged.*
 
-## 2.0 What changed from the October 4 plan, and why
-- **The primary contrast changed.** The old primary (interleaved vs. one pass of blocked, after interference) mostly measures catastrophic forgetting of early blocks. That is well known in ML, and a reviewer would say so. The new primary compares interleaving with *cyclic* blocking that revisits every skill often (§2.2). A forgetting-only account predicts little difference there; a discrimination account (Birnbaum et al., 2013; Brunmair & Richter, 2019) predicts an interleaving advantage.
-- **Added a mechanism measure: skill confusions.** Each error is classified as a *recency intrusion* (the output equals the most recently trained other skill's transformation), a *non-recent confusion* (another skill's transformation) or *other*. This is the LM analogue of the human discriminative-contrast account.
-- **The interference phase no longer uses generic text for the random-init model.** That makes little sense for a model with no language. It now uses a fifth, unrelated digit skill, the same in every arm.
-- **Statistics now have a smallest effect of interest, equivalence tests, a power rule and a preregistration with a rehearsal,** matching the spacing study's conventions so the paper is consistent.
-- **Order and skill are fixed effects** (4 levels each are too few for random effects).
-- **The remaining TODOs are resolved by calibration rules,** not left open: the budget, the low-similarity skills and the model list.
+## 2.0 Evidence and question
 
-## 2.1 What the summer run did, and its problems
-Branch `p4/blocked-vs-interleaved`, commit `d6a71ab` (2026-07-24); details in [methods_verification.md](../research/methods_verification.md) Part II.
+The [July screening run](https://github.com/edu-llm/OLMo-core/tree/d6a71ab/p4/blocked-vs-interleaved) used one random initialization, one order and 512 updates. The stored result is 27.44% blocked versus 61.62% interleaved. Blocked accuracy on the last skill was 94.53%. Earlier skills might have been forgotten or never acquired. `final_loss` in `train_compare.py` is the **last minibatch loss**, not a convergence diagnostic. The proposed 195M subject study and untraceable toy pilot are not evidence for this design. See [verification, Part II](../research/methods_verification.md).
 
-| Summer run | Problem | Fix in this plan |
-|---|---|---|
-| One run, one order (A→B→C→D), one seed | n = 1; position and skill confounded | Williams-square orders × seeds; paired bundles |
-| Blocked = one pass of 128 updates per skill | Blocked result is mostly recency (D 94.5%, others 0–15%) | Primary uses cyclic blocking; recency handled by design and by the intrusion measure |
-| 512 updates; interleaved arm not converged (loss 0.21 vs. 0.02) | Compares retention with incomplete learning | Budget calibrated so every arm plateaus |
-| Random-init 162M only | Not an LM-training result | Pretrained Pythia-160M/410M as a second model family |
-| One evaluation at the end | No learning or forgetting curves | Evaluation every 16 updates |
-| Four skills differ only in a bracket cue | Similarity fixed at "high" | A low-similarity skill set |
-| No warmup | Early instability may differ by arm | Short warmup, then constant LR, identical across arms |
-| Report described an unrun 195M study and a "toy pilot" (52.8% → 79.2%) with no code | Untraceable claims | Report only what this plan runs |
+**Primary question:** At the same training budget, what is the effect of switching skills every update rather than every 32 updates on final accuracy? This includes differences in spacing, recency, acquisition, interference and optimizer history. It is not a test of discrimination independent of forgetting. The inference concerns synthetic, cued transformations, not school subjects.
 
-## 2.2 Question, estimands and hypotheses
-**Question.** At matched examples, tokens and updates, does interleaving several skills help a language model learn and keep them, beyond what forgetting of earlier blocks explains? Does the answer depend on how similar the skills are?
+## 2.1 Matched schedules
 
-**Arms.** Each arm uses the same per-skill example lists, in the same within-skill order. Only the order of single-skill batches across skills differs.
+One bundle shares initial weights, optimizer state, per-skill data and order, cue mapping, test items and interference stream across arms. Use the random-init 162M OLMo architecture and tokenizer from the screening run. For budget `B = 4q`, each skill contributes `q` ordered batches of 32 fresh examples. Choose `B` divisible by 128 and at least 512. Batches are single-skill throughout. A change in schedule never changes which examples are trained.
 
-| Arm | Schedule |
+| Arm | Exact construction in the assigned four-skill order |
 |---|---|
-| `INT` | Skill changes every update (L_b = 1) |
-| `CYC-L` for L ∈ {4, 32} | Blocks of L updates per skill, cycled through the Williams order until the budget ends |
-| `BLK` | One block per skill (L_b = budget/4): the summer design |
-| `BLK+R` | `BLK` with 25% of each batch replaced by replay of earlier skills, at the same total examples per skill |
+| `INT` | One batch per skill per cycle, repeated `q` times. |
+| `CYC-4`, `CYC-32` | `L` consecutive batches per skill, repeated for `q/L` full cycles. |
+| `BLK` | One block of `q` batches per skill. |
+| `BLK+R` | One block of `3q/4` batches per skill, then `q/4` cycles of one reserved batch per skill. This moves 25% of training into a final mixed review, not replay of duplicate records. |
+| `CYC-32+R` | Cycle in 32-batch blocks for the first `B−128` updates. Finish with the same last 32 one-batch cycles as `INT`, including identical examples in identical order. |
 
-Outcome Y: macro exact match over the 4 skills on held-out strings at the end of training, before the interference phase. Each skill has 256 test strings disjoint from training. Pairing unit: a bundle = (order, seed), with all arms sharing initialization and per-skill data.
+At `B=512`, `BLK+R` uses 96 initial and 32 reserved batches **per skill**. Replacing a quarter of every later block with earlier skills would underexpose the last skill. Do not do that. The fixed 128-update suffix in `CYC-32+R` serves a different purpose from the proportional review in `BLK+R`; the tails coincide only at 512 updates.
 
-| ID | Contrast | Role |
-|---|---|---|
-| **I-H1 (primary)** | `INT − CYC-32`, high-similarity set | Interleaving beyond forgetting. Two-sided paired test plus TOST at ±δ |
-| I-H2 | Dose–response: Y decreases as L_b grows over {1, 4, 32, budget/4} | Monotone trend (paired, per-bundle Spearman across L_b) |
-| I-H3 | `(INT − CYC-32)` high-sim minus low-sim | Similarity moderation (Brunmair & Richter, 2019; Carvalho & Goldstone, 2014a) |
-| I-H4 | Non-recent confusion rate: `CYC-32 − INT` > 0 | Discrimination mechanism |
-| I-H5 | `BLK+R − BLK` recovers ≥ 50% of `INT − BLK` | How much of the classic blocked deficit is re-exposure (cf. Foster et al., 2019; Kang & Pashler, 2012) |
+Before and after training, verify ordered per-skill example IDs, full ID multiplicities, per-skill non-padding and loss-bearing tokens, batch purity, total optimizer steps, suffix identity and realized lag vectors. No wraparound, dropping, resampling or padding counted as exposure. Preserve optimizer state across transitions. Fail on a mismatch.
 
-- Holm correction over I-H2–I-H5.
-- **δ (smallest effect of interest): 5 points of macro exact match.** Proposed, not validated; freeze it before confirmation.
-- Secondary measures: `INT − BLK` (the classic contrast, reported as the forgetting reference); post-interference Y; per-skill forgetting (peak minus final); area under the accuracy curve; and all results on the pretrained models.
+## 2.2 Outcomes and interpretation
 
-## 2.3 Design
-- **Code:** extend `generate_data.py` and `train_compare.py` from `p4/blocked-vs-interleaved`. Keep the assertion that all arms use identical examples.
-- **Skill sets** (6-digit strings; the generator guarantees that each input's outputs differ across skills within a set, so confusions are identifiable):
-  - **High similarity:** rotate left, rotate right, reverse, swap pairs. Same as the summer run, each cued by its bracket pair.
-  - **Low similarity:** pick 4 from {sort ascending, digit-wise +1 mod 10, duplicate each digit, count of each digit}. Choose on development seeds so that each skill alone reaches ≥ 90% within the budget. Freeze before confirmation.
-- **Interference phase** (all arms, after the curriculum): 160 updates on a fifth digit skill not in either set, then re-evaluate. For pretrained models, use generic text instead, matching the original proposal.
-- **Budget:** from calibration on 2 development seeds × 1 order, the smallest budget, in multiples of 4 × 32 updates, at which `INT` and `CYC-32` both plateau on every skill (training loss and held-out accuracy flat over the last 10%). Freeze it. Calibrate skill difficulty so an IID shuffle of all four skills reaches 65–85% held-out accuracy, away from floor and ceiling.
-- **Optimizer:** AdamW (β = 0.9/0.95, wd 0.1, clip 1.0), 20-update warmup, then constant LR, identical across arms. Choose the LR from at most 3 candidates using `INT` and `CYC-32` convergence on development seeds, never using the contrast itself.
-- **Orders:** the 4-sequence Williams square (each skill once in each position, each ordered adjacent pair once).
-- **Seeds:** 5 per order, so **n = 20 paired bundles per arm**, before the power check below. Development and rehearsal seeds are disjoint from confirmation seeds.
-- **Models:** primary, the random-init 162M OLMo-architecture model from the summer run (cheap, and the direct comparison). Secondary, pretrained Pythia-160M and 410M on `INT`, `CYC-32`, `BLK` and `BLK+R`, 4 orders × 3 seeds, with the same skills and analysis. A 1B model is optional, only if the 410M result differs from 160M.
-- **Momentum diagnostic** (exploratory): `INT` vs. `CYC-32` with β₁ = 0 on the 162M model. This checks whether Adam's moving average blurs single-skill batches.
+`Y` is the unweighted mean of four per-skill greedy exact-match accuracies at update `B`, **before** interference. Use 256 held-out six-digit inputs shared across skills within a bundle, disjoint from training. Keep left padding, exact first-line parsing and six space-separated digits. Validate gold round trips and generation length for each tokenizer. Save unparsed outputs, parsed labels, losses and update indices.
 
-## 2.4 Measurement and analysis
-- Evaluate every 16 updates: per-skill exact match (greedy, left-padded, same normalization as the summer code), plus confusion classification of every error. Save raw predictions.
-- **Primary analysis:** per bundle, compute the paired difference and analyse it with a t-based 95% CI (plus a 90% CI for TOST). The bundle is the unit of analysis; skills and test items are not independent samples. Order enters as a blocking factor; report each order's estimate.
-- **Secondary:** per-skill models with skill and order as fixed effects; learning and forgetting curves with bundle-level CIs.
-- **Power:** from the rehearsal's paired SD, check that n = 20 gives ≥ 80% power for TOST at ±δ when the true difference is 0, and for detecting δ. If not, raise n (more seeds per order) before confirmation, never after seeing results.
-- **Preregistration:** hypotheses, δ, n, budget, LR, skill sets and the analysis script, hashed and committed after a 2-bundle rehearsal on held-out seeds and before any confirmation run. Same practice as the spacing study.
-- **Acceptance:** every arm completes in every bundle; curves and raw predictions are committed; no unreported runs.
+1. **I-H1, primary:** `Y(INT) − Y(CYC-32)` on the original rotate-left, rotate-right, reverse and swap-adjacent-pairs set. Report `INT − BLK` separately for historical context.
+2. **I-H2, common final review:** `Y(INT) − Y(CYC-32+R)`. Last exposure times and the final 128 batches now match. Also report the difference just before the common suffix. Attenuation is consistent with a role for recent exposure or relearning; persistence concerns earlier schedule history, not proof of discrimination.
+3. **I-H3, similarity:** difference of `INT − CYC-32` between high- and low-overlap sets (§2.3). This requires a separate, qualified set panel.
+4. **I-H4, intrusions:** `CYC-32 − INT` in non-recent wrong-rule outputs per test item at `B`. Treat this as an error pattern, not a mechanism test.
+5. **I-H5, review:** `Y(BLK+R) − Y(BLK)`. Report the absolute gain. For the descriptive half-recovery benchmark report that gain minus `0.5 × [Y(INT) − Y(BLK)]`; interpret recovery only for a positive blocked deficit. Never divide by a near-zero gap.
 
-## 2.5 Phases and compute (on MIT ORCD, [compute_orcd.md](compute_orcd.md))
-| Phase | Work | Compute (estimate; measure in I1) |
-|---|---|---|
-| I0 | Low-similarity generator, Williams orders, cyclic/replay schedules, confusion classifier, frequent evaluation, interference skill; CPU tests that all arms share identical example multisets | none |
-| I1 | Calibrate skills, LR and budget; 2-bundle rehearsal; power check; freeze preregistration | ~1–2 GPU-h |
-| I2 | 162M: 5 arms × 20 bundles × 2 skill sets = 200 runs, plus the momentum diagnostic | ~8–15 GPU-h (the summer 512-update pair took 71 s; budget and evaluation frequency will raise it) |
-| I3 | Pythia-160M/410M: 4 arms × 12 bundles × 2 sets | ~10–20 GPU-h |
+### Acquisition and retention
 
-Every run fits within ORCD's per-job time limit as one job; no checkpoint/resume is needed.
+At `B`, the sorted lags since the last updates of the four skills are `0,1,2,3` for `INT`, `0,4,8,12` for `CYC-4`, `0,32,64,96` for `CYC-32` and `0,q,2q,3q` for `BLK`. Order balance changes which skill is oldest, not these lags. Adding the same delay to every arm also leaves them different.
+
+- Evaluate all skills at baseline, every 16 updates, at the common-suffix boundary, at `B`, and after 160 additional updates on a fixed fifth digit rule. Use a distinct cue, disjoint inputs and identical batches across arms. Do not call the fifth skill neutral. Freeze it on development data. A generic-text buffer on pretrained models is a separate experiment.
+- Compare acquisition immediately after each skill reaches 32, 64, …, `q` batches, including every 32-batch boundary and every one-pass block end. Also sample the first and last full cycles at each skill transition to detect variation hidden by the 16-update grid. Record exact exposure counts; do not substitute the nearest checkpoint.
+- For skill `s` in each arm, let `t_s` be its final training update. Probe it at `t_s + d`, `d ∈ {0, 1, 3, 32, 96}`. Continue the common interference stream as needed after `B`. Report accuracy at `d=0` and signed change from zero at each matched delay. Log intervening skill counts: elapsed updates match but their content can differ. These measurements and the common suffix answer different questions.
+- Also report per-skill curves, post-buffer minus immediate accuracy, and block-length trend for `INT`, `CYC-4`, `CYC-32`, `BLK` descriptively. Evaluation must not update weights, optimizer, data order or training RNG. No confirmation checkpoint selection.
+
+## 2.3 Similarity and confusion diagnostics
+
+Keep the original four-rule set for I-H1. Do not label it “high similarity” by assumption. For I-H3 use only permutations of six positions: fixed input and target lengths, digit vocabulary, cue format, answer entropy under uniform inputs and scoring rule. Duplication and histograms change answer length and fail the historical six-digit parser.
+
+1. Define overlap between permutations as the fraction of output positions copying the same input position. Average over the six distinct rule pairs per set. Generate candidate quartets before training; target high ≥ 1/2 and low ≤ 1/6. Exclude identity. Retain inputs only when all four outputs are distinct. Use the intersection of valid inputs within matched set pairs; audit digit frequencies and rejection rates.
+2. Predeclare candidate order and match at least three distinct high/low set pairs on fixed-position count, cue token lengths and development difficulty. Require each rule alone to reach ≥90% at its allotted dose, set means within 5 percentage points at half dose and at full dose, and a shuffled four-rule baseline away from floor and ceiling (target 65–85%). Never select on the interleaving contrast. If qualification fails, omit confirmatory I-H3 and disclose the failures.
+3. Run only `INT` and `CYC-32` for this panel. Pair high and low within seed and order. Average the differences of differences across prespecified pairs within each bundle. Generalize only to these sets and this definition of overlap. Rotate the bracket-to-rule assignment independently of presentation order across bundles; record the realized cross-tabulation. A cue-remapping sensitivity trains both arms anew with a second mapping, never changes labels only at test.
+4. For each prediction score correct, exact match to the last **other** trained rule, exact match to another non-recent rule, other valid answer, or malformed. Record the predicted rule's actual lag, with unseen rules flagged separately. Use all items as denominator, report the full confusion matrix and compare at matched delays and after the common suffix. The “recent” category is relative, not equal elapsed time. Do not infer a cognitive mechanism from fewer errors.
+
+## 2.4 Calibration, replication and inference
+
+- **Development only:** use independent model, generator and evaluation seeds. AdamW β=(0.9,0.95), weight decay 0.1, clipping 1, 20-update warmup then constant LR. Prelist at most three rates and budgets in multiples of 128. Select the smallest eligible budget, then the lowest eligible rate, using stability and learning curves, never the arm difference. Evaluate the shuffle baseline and document floor/ceiling risk before freezing the task.
+- **Plateau check:** on development validation items compare means at corresponding skill boundaries in the last two complete 128-update windows. For each skill in `INT` and `CYC-32`, require absolute changes ≤2 percentage points in accuracy and ≤0.02 nats per supervised token in mean loss, averaged over development seeds. Check trajectories for oscillation. This is a proposed stability rule, not proof of convergence. If no candidate passes, revise on development data or preregister an explicitly budget-limited comparison. No claim that every arm converged.
+- **Orders:** use Williams rows `ABDC`, `BCAD`, `CDBA`, `DACB`. Each rule occurs once per position and each directed pair once **within rows**. Repeating rows adds last-to-first transitions. Count all realized transitions including wraps, boundaries and suffixes. Report imbalance and per-order effects; do not claim full carryover balance. If testing predecessor effects, use a separately balanced all-24-order sensitivity.
+- **Replication:** plan five distinct initialization/data seed pairs **per row** (20 independent bundles). Never reuse a seed pair across orders and count it as independent. Pair arms within bundles, not test items. If reusing seeds across orders in a sensitivity, average within seed first and use the number of independent seeds for uncertainty.
+- **Analysis:** estimate the equal-weight mean of the four order-specific paired differences. Fit order as a fixed blocking factor with a common within-order variance and `n−4` residual degrees of freedom; show order-specific values and a stratified bootstrap sensitivity. For I-H1 report a two-sided 95% CI and test at .05. Separately test equivalence by two one-sided tests (TOST) at .05, requiring the 90% CI strictly inside ±5 percentage points. Justify that margin before confirmation. A detectable difference can be practically small; nonsignificance alone is inconclusive. Holm-adjust the two-sided I-H2–I-H5 family, assigning an omitted test p=1. Other analyses are exploratory.
+- **Power:** obtain paired differences at the frozen settings on at least 12 independent planning bundles balanced over orders. Use the one-sided 90% upper confidence bound for the within-order SD under the working normal model; show sensitivity to heavy tails. Select the smallest balanced `n ≥ 20` giving ≥80% power both to detect 5 points and to establish equivalence at zero under that SD. Set a cost ceiling before sizing. If infeasible, label the study estimation-only before confirmation. A two-bundle rehearsal checks execution, not variance.
+
+## 2.5 Phases and acceptance
+
+All phases require approval. See [ORCD plan](compute_orcd.md). Do not infer runtime or job fit from the screening job's 71 seconds, which included only endpoint evaluation.
+
+- **I0:** specify generators, order and suffix manifests, evaluator and accounting tests, including malformed outputs, lag alignment and injected schedule errors.
+- **I1:** calibrate, measure complete training, evaluation, storage and restart costs, run the independent planning sample and two fresh rehearsal bundles. Resolve failures before confirmation. Freeze hashes of tasks, seeds, contrasts, thresholds, analysis, budget, failure rules and enabled secondary panels in a timestamped preregistration.
+- **I2:** six core arms × `n` independent bundles on the original set. Budget I-H3 separately at four runs per set pair per bundle. Report every start, failure and retry. Resume infrastructure failures from verified state or rerun the identical seed; do not replace model failures. If primary pairs remain missing, report available estimates and missingness without claiming confirmation. Archive manifests, raw predictions, curves and scripted checks subject to release approval.
+- **I3, optional:** only after core review, preregister pretrained Pythia-160M/410M comparisons, optimizer-momentum sensitivity (`β₁=0`), or additional cue/order replications. Measure cost and check tokenizer, context and evaluation parity separately. Do not choose larger models based on a favorable result.
 
 
 ---
