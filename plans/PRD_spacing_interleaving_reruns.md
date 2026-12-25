@@ -234,7 +234,9 @@ Cost controls:
 
 ## 2.0 Evidence and question
 
-The [July screening run](https://github.com/edu-llm/OLMo-core/tree/d6a71ab/p4/blocked-vs-interleaved) used one random initialization, one order and 512 updates. The stored result is 27.44% blocked versus 61.62% interleaved. Blocked accuracy on the last skill was 94.53%. Earlier skills might have been forgotten or never acquired. `final_loss` in `train_compare.py` is the **last minibatch loss**, not a convergence diagnostic. The proposed 195M subject study and untraceable toy pilot are not evidence for this design. See [verification, Part II](../research/methods_verification.md).
+The [July screening run](https://github.com/edu-llm/OLMo-core/tree/d6a71abc/p4/blocked-vs-interleaved) used one random initialization, one order and 512 updates. The stored result is 27.44% blocked versus 61.62% interleaved. Blocked accuracy on the last skill was 94.53%. Earlier skills might have been forgotten or never acquired. `final_loss` in `train_compare.py` is the **last minibatch loss**, not a convergence diagnostic.
+
+**Evidence boundary.** The [trainer](https://github.com/edu-llm/OLMo-core/blob/d6a71abc/p4/blocked-vs-interleaved/train_compare.py#L407-L419) writes `order_indices`, `order_results` and `paired_effects_interleaved_minus_blocked`; the [saved JSON](https://github.com/edu-llm/OLMo-core/blob/d6a71abc/p4/blocked-vs-interleaved/results/farmshare-olmo-162m-job1654870/result.json) lacks them. The counts agree with the summary, but the precise launch snapshot is unconfirmed. Treat this as motivation, not a replicate. The separately reported toy MLP pilot and proposed 195M subject study are not baselines. No historical outputs or spacing results are required to test I-H1. See [verification, Part II](../research/methods_verification.md).
 
 **Primary question:** At the same training budget, what is the effect of switching skills every update rather than every 32 updates on final accuracy? This includes differences in spacing, recency, acquisition, interference and optimizer history. It is not a test of discrimination independent of forgetting. The inference concerns synthetic, cued transformations, not school subjects.
 
@@ -298,7 +300,21 @@ All phases require approval. See [ORCD plan](compute_orcd.md). Do not infer runt
 - **I0:** specify generators, order and suffix manifests, evaluator and accounting tests, including malformed outputs, lag alignment and injected schedule errors.
 - **I1:** calibrate, measure complete training, evaluation, storage and restart costs, run the independent planning sample and two fresh rehearsal bundles. Resolve failures before confirmation. Freeze hashes of tasks, seeds, contrasts, thresholds, analysis, budget, failure rules and enabled secondary panels in a timestamped preregistration.
 - **I2:** six core arms × `n` independent bundles on the original set. Budget I-H3 separately at four runs per set pair per bundle. Report every start, failure and retry. Resume infrastructure failures from verified state or rerun the identical seed; do not replace model failures. If primary pairs remain missing, report available estimates and missingness without claiming confirmation. Archive manifests, raw predictions, curves and scripted checks subject to release approval.
-- **I3, optional:** only after core review, preregister pretrained Pythia-160M/410M comparisons, optimizer-momentum sensitivity (`β₁=0`), or additional cue/order replications. Measure cost and check tokenizer, context and evaluation parity separately. Do not choose larger models based on a favorable result.
+- **I3, optional:** use the priorities below. Measure cost and check tokenizer, context and evaluation parity separately. Do not choose larger models based on a favorable result.
+
+## 2.6 Research priorities and publication scope
+
+**P0, required for the schedule study.** Keep the six original-set arms, matched-delay probes, common suffix and independent order-balanced bundles. In the report, distinguish a skill that never reached high accuracy from one that declined after reaching it. Plot accuracy by cumulative skill exposures as well as global updates. A single low final score cannot distinguish the two. Archive the exact launch commit and environment, input and schedule digests, result schema version, run arguments, order, seed, prediction IDs and scoring script. Check that re-aggregating predictions recovers the stored counts before releasing a result.
+
+**P1, most informative extensions, in order:**
+
+1. **Measure immediate interference without new training arms.** At the first switch after each skill's 32nd, 64th, … batch, score that just-trained skill immediately before and after one update on the next skill, where both checkpoints exist. Omit the terminal switch into the buffer and log missing opportunities. Use identical read-only items and record both rule IDs. Report within-bundle changes in loss and accuracy, averaged over shared exposure milestones and directed transitions, with counts. Compare with subsequent matched-delay retention. This measures local change, not the counterfactual effect of choosing a different next skill. Freeze this extra evaluation grid and cost before I2 or defer it.
+2. **Test similarity as a moderator.** Use the qualified I-H3 panel (§2.3) before claiming that similar skills benefit more. Without this panel, restrict conclusions to the original quartet. Decide inclusion before confirmation, not after inspecting I-H1.
+3. **Test transfer to a pretrained model.** Start with one prespecified Pythia size (160M) on `INT`, `CYC-32` and `CYC-32+R`. Measure baseline accuracy and check for ceiling effects on development items. A difference from the primary model mixes architecture, tokenizer and initialization. To attribute a difference to pretraining, include a random-init counterpart with the same Pythia configuration and tokenizer.
+
+**P2, future work.** Use alternate bracket mappings and all 24 orders to test cue and transition dependence, then a paired `β₁=0` diagnostic for optimizer memory. A 410M replication or transfer-weighted ordering study needs its own cost and power plan. These are not required for the original-set estimate.
+
+**Publication decision.** This study can stand alone if it explains when switching helps and what remains after matching recent exposure. Combine it with another study only if they test a common prediction with comparable outcomes. Shared project membership alone is not a reason to combine results. Keep all planned contrasts and failures visible regardless of paper boundaries.
 
 
 ---
