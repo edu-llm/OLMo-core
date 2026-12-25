@@ -1,193 +1,152 @@
 # PRD: Controlled experiments on mastery-gated curriculum training
 
-*Owner: P4 mastery-gating subteam · Drafted 2026-10-04 · Revised 2026-12-20 (§0) · Status: proposal for team review*
+*Owner: P4 mastery-gating subteam · Drafted 2026-10-04 · Revised 2026-12-24 · Status: design for team review, not a preregistration or authorization to build or run*
 *Builds on: [P4_final_report.md](../paper/source/P4_final_report.md) (Test 03), the mock review in [research/notes/10_final_report_methods_review.md](../research/notes/10_final_report_methods_review.md) §B2, the literature in [research/notes/08_mastery_curriculum.md](../research/notes/08_mastery_curriculum.md), and the code check in [methods_verification.md](../research/methods_verification.md) Part III.*
 
 ## TL;DR
 
-- **Should the subteam run experiments? Yes.**
-  - Reviewers at any ML venue, and at CogSci, will not accept a proposal-only section.
-  - They will not accept the two current preliminary experiments as evidence either. Those have no code anywhere in the repository, appear to be single runs, have no stated model size or seeds, and contain one number that contradicts its own table.
-  - The good news: the experiment that would convince a fair reviewer is small. Phase 1 below is about **≤50 GPU-hours** on tiny models.
-- **The question:** does *performance-contingent* progression (unlock the next skill only when held-out probes show mastery) beat *fair non-contingent* schedules when replay and total tokens are held equal?
-  - The current preliminary results can't answer this. Experiment I compares gate + replay against baselines without replay. In Experiment II, once the clock arm also gets replay, the gap shrinks to 0.97 vs. 0.91, which is within single-run noise.
-- **Design (Phase 1):**
-  - **Tasks:** two synthetic prerequisite tasks (variable-chain depth; addition → multi-operand addition).
-  - **Arms:** 9 schedules, including a **yoked clock** (same unlock times, not contingent on the model's own performance) and a **mixture-matched shuffle** (same skill proportions, no order).
-  - **Controls:** ≥10 paired seeds, matched *tokens*, constant LR, and gate probes that are disjoint from a sealed exam.
-  - **Pre-registration:** one primary contrast, registered before the main runs.
-- **Then (Phase 2):** scale toward the team's target size (from-scratch 20M → 300M, then continued training of open 0.4–1.4B models). A natural-domain study (math/code skill graphs) only comes after that.
-- **Novelty is real but narrow.** Threshold-gated curricula with replay are already used as a *training tool* (Kohli et al., 2026; Yao et al., 2025), and progress-driven curricula exist (Graves et al., 2017; Matiisen et al., 2020). Theory says an easy + hard mixture can match a staged curriculum on chain tasks (Wang et al., 2025). Nobody has run a controlled test of contingent vs. yoked/tuned progression at matched tokens. That is the contribution, and a rigorous null would also be publishable.
+- **Question:** Does switching to harder examples when this particular model is ready improve accuracy at a fixed training budget? Compare against a tuned timetable, another model's timetable and a shuffle of the very same examples.
+- **Scope:** one from-scratch decoder (target ~85M), one synthetic variable-chain task, nine schedules. A no-replay clock completes the replay comparison. A deepest-only arm tests whether easier supervision helps. The summer numbers cannot be verified and are not results of this protocol.
+- **Primary outcome:** mean held-out accuracy across six depths on familiar-format items. Novel names, additional distractors and longer chains are separate tests. No calibration on the final exam.
+- **Status:** every threshold, budget and sample size below is a proposal until frozen. Implementation and experiments require separate approval. No cost or publication outcome is guaranteed.
 
----
+## 0. Scope and evidence
 
-## 0. Revision 2026-12-20 (reviewer-standard check; binding where it conflicts with the sections below)
+This integrated protocol replaces the October plan and December 20 amendment, including the older arm counts, decision rules and cost estimates. The [code audit, Part III](../research/methods_verification.md) recovered no reproducible package for the two summer pilots. The report's planned seed count is not evidence of completed replicates. Without seed-level outputs one cannot label a six-point gap either reliable or “within noise”.
 
-**Status.** No mastery-gating code or results exist on GitHub (all branches re-checked 2026-12-20). Under the project rule (not on GitHub = not done), the two summer preliminary experiments are not evidence. They are cited only as motivation, and their numbers are never reported as results.
+Kohli et al. (2026) already used a held-out accuracy threshold and continued training on earlier hops. Wang et al. (2025) studied a specific permutation-composition problem; their bounds do not establish prerequisites in our generator. Ding & Ye (2026) adapt the mixture using transfer across difficulty levels (§6). Our proposed comparison is narrower: does **matching a schedule to the learner that generated it** matter, and how much can ordering alone explain? This is not a priority claim.
 
-**Changes:**
-1. **Workshop-sized core.** Confirmation uses T1 (variable chain) at one size (~85M) with 7 arms: `SHUF`, `SHUF-MM`, `CLOCK-T+R`, `CLOCK-Y+R`, `GATE+R`, `GATE`, `MIX`. `CLOCK-T`, `PACE-RAND`, `GATE+R+LA`, T2, the 20M size and the τ × ρ grid become secondary or exploratory, run only after the core. Phase 2 (300M+, pretrained models) and Phase 3 are future work for the full paper.
-2. **Correct test for H1.** H1 requires *all three* contrasts to pass, which is an intersection–union test. Each contrast is tested at α = .05 with no Holm adjustment; Holm would be needlessly conservative (Berger & Hsu, 1996). Holm still applies to the secondary family (H2–H4).
-3. **Equal tuning for gate and clock.** Either both `GATE+R` (τ, ρ) and `CLOCK-T+R` (stage quotas, ρ) are tuned with the same number of configurations on G-family probes from *development seeds*, or both use fixed defaults. Default: tune both, 9 configurations each, on 3 development seeds disjoint from confirmation seeds. Freeze the chosen settings in the preregistration.
-4. **Identical data across arms.** Each skill has its own seeded generator stream. Every arm draws the i-th example of skill k identically, so arms differ only in *which skill* fills each slot and when. Log per-skill token counts.
-5. **The direction of the yoking bias is stated.** Yoked controls are biased *toward* finding a benefit for the contingent arm (Church, 1964). So a positive `GATE+R − CLOCK-Y+R` result counts only if `GATE+R − CLOCK-T+R` and `GATE+R − SHUF-MM` also pass (point 2). A null against the yoked arm is strong evidence against a contingency benefit.
-6. **SESOI (3 points) fixed with a justification before the main runs.** If the Phase 0 seed SD makes 3 points unattainable at n ≤ 20, the claim becomes estimation-only. Record that choice before confirmation, not after.
-7. **Preregistration after a rehearsal.** Same practice as the spacing study: a 2-seed rehearsal of the full core on held-out seeds, then hash and commit the hypotheses, SESOI, n, settings and analysis script before any confirmation run.
-8. **Compute:** MIT ORCD L40S ([compute_orcd.md](compute_orcd.md)). Re-estimate from measured throughput: at ~85M and 5 × 10⁷ tokens, a run is ~2.6 × 10¹⁶ FLOPs, roughly 5–10 GPU-minutes on one L40S at realistic utilisation, plus probes. Core: 7 arms × n seeds (n from point 6, ≤ 20), so ~10–25 GPU-hours.
+## 1. Task and checks for shortcuts
 
-**What changed from the summer experiments.** These are described in the Final Report; no code exists.
+### 1.1 T1: variable chains
 
-| Summer (report only) | This plan |
-|---|---|
-| Exp. I: variable chain, 4 arms (shuffle, fixed clock without replay, gate without replay, gate + replay); a first try on plain addition showed no benefit. Exp. II: addition → multi-addition, 5 arms (gate ± replay, time-gated clock ± replay, shuffle) | T1 (variable chain) is primary; T2 (arithmetic) secondary |
-| Gate + replay compared with baselines *without* replay (Exp. I) | Replay held equal: tuned clock + replay, yoked clock + replay, mixture-matched shuffle |
-| Model size, token budget, thresholds and probe construction unstated; the report says "n≥5" seeds but no per-seed results or code exist | ~85M, n ≤ 20 paired seeds, matched tokens, Wilson-bound gate at τ, disjoint probe (G) and sealed-exam (E) families |
-| Probes possibly overlapping the test | E never used for any decision; G and E disjoint by names, lengths and distractors |
-| One number contradicts its own table (0.59 vs. 0.55); the one-pager mislabels the panel | Only committed, scripted numbers are reported |
-| No preregistration | Preregistration after a rehearsal |
+Proposed fixed-length design: each prompt contains two independent chains, each with one root and six directed edges. Each root is a digit. Each edge defines `child = (parent + offset) mod 10`, with a single digit offset. Names are unique within the prompt. Sample roots and offsets uniformly; permute definition order, names and the choice of queried chain independently of the label. Query one node at depth `k = 1,…,6` (number of edges from its root). The answer is one digit. For example, `5 + 3 + 2 + 7` yields `7` **modulo 10**, not under ordinary addition.
 
-## 1. Background and motivation
+Every depth has the same number of definitions. The unqueried chain and irrelevant descendants prevent “sum all constants” from being a general solution. All schedules see deep *definitions*; depth refers to the supervised query, not whether a long path is visible. Deeper queries use more relevant definitions, so depth is not an isolated difficulty factor. Easier supervision may help without being logically necessary.
 
-The human mastery-learning literature reports gains when learners advance only after demonstrating competence (Bloom, 1968). Kulik et al. (1990) found about 0.52 SD on end-of-unit exams, but only about 0.29 SD on standardized tests, and Slavin (1987) found roughly zero once *time on task* is equalized. A matched-token design is exactly the time-equalized case, so the human evidence gives no strong prior for a benefit. That makes the experiment informative whichever way it comes out. In machine learning:
-- Curricula help mainly under small budgets or noisy labels, and often fail to beat well-tuned random orderings (Wu et al., 2021; BabyLM: Warstadt et al., 2023; Diehl Martinez et al., 2023).
-- Easy-to-hard data can be necessary for compositional tasks: training only on deep chains needs exponentially many samples, while a staged curriculum *or* a simultaneous easy + hard mixture makes the task learnable (Wang et al., 2025; Yao et al., 2025).
-- Removing a skill from training once it is "mastered" causes catastrophic forgetting unless it is replayed (Robins, 1995; Rolnick et al., 2019). The subteam's own preliminary data show the same (the no-replay arms).
+Use fixed-width identifiers composed of familiar, separately tokenized symbols, fixed punctuation and one target token. Verify equal token counts across depths and identifiers; record the actual vocabulary and parameter count. No atomic test-only embeddings. Check context fit including the longest diagnostic. Supervise only the answer, with the same termination rule in every arm. Score greedy exact match; malformed answers count as incorrect.
 
-**Gap.** Gated curricula with replay are used in practice: Kohli et al. (2026) unlock k+1-hop data at ≥95% held-out k-hop accuracy and jointly train all earlier stages. But no study isolates the *contingency* of progression from its *timing*, its *data allocation*, and *replay*, at matched tokens and with enough seeds. Without that, "mastery gating helps" cannot be separated from "replay helps", "seeing hard data at the right time helps", or "spending more tokens on hard skills helps".
+### 1.2 Validation before freezing the generator
 
-## 2. Research questions and hypotheses (to be preregistered)
+- Check acyclicity, unique definitions, depth, answer balance, source position, query location and token lengths. Compare an independent graph traversal with the generator's construction-time solution. Audit answer predictability from names, position, individual constants and the sum of all constants against the 10% chance baseline.
+- **Counterfactual pairs:** exchange the parents of two same-depth nodes on different chains so that the queried path changes but names, digit multiset, query, depth and length do not. Keep pairs whose gold digit changes. For example, with roots `a=1`, `b=4`, changing `c=a+2, d=b+5` to `c=b+2, d=a+5` changes `?c` from 3 to 6. Include the surrounding chains in both versions. Score both-correct and whether predictions change appropriately.
+- **Invariance pairs:** consistently rename all variables, shuffle the definition order, or perturb only an irrelevant offset. Require unchanged gold; report both correctness and prediction agreement. Keep related pairs in one split. These are diagnostics, not extra independent training replicates.
+- If a shortcut baseline succeeds systematically, the solver disagrees, or a split overlaps, repair on development data and repeat validation before freezing. Poor model performance on a valid diagnostic is a result, not grounds for exclusion or redesign after confirmation.
 
-| ID | Question | Hypothesis | Test |
-|---|---|---|---|
-| **H1 (primary)** | Does contingent progression beat non-contingent progression when replay is equal? | Gate + replay > tuned clock + replay, yoked clock + replay, and mixture-matched shuffle on sealed-exam macro accuracy | Three one-sided paired contrasts, Holm-corrected; SESOI = 3 accuracy points |
-| H2 | Is replay necessary for gating to work? | Gate + replay > gate without replay, mainly on early-skill retention; gate × replay interaction > 0 | 2 × 2 (gate/clock × replay/none) |
-| H3 | Is any gating benefit about *order* or about *allocation*? | If the gain is from order, gate + replay > mixture-matched shuffle; if from allocation, they tie | Paired contrast + TOST |
-| H4 | Is gating more sample-efficient? | Fewer tokens to reach a target sealed-exam accuracy on the deepest skill | Tokens-to-threshold, censored at the budget |
-| H5 (Phase 2) | Does the effect change with model size? | The size of the effect changes monotonically with size; no direction pre-specified | Size × arm interaction |
+## 2. Four data roles and the exam firewall
 
-**Decision rules (fixed in advance):**
-- **H1 supported** if all three Holm-adjusted contrasts are significant *and* each effect is ≥ 3 points.
-- **Equivalence (publishable null)** if TOST shows gate + replay within ±3 points of the best non-contingent arm.
-- **Inconclusive** otherwise. Report it as such; don't search for a secondary contrast that clears significance.
+Use separate seeded streams, immutable split manifests and distinct examples. Group by the graph with offsets, roots and query after canonical renaming and sorting, including equivalent chain swaps. Generic topology is intentionally shared. Reject cross-role duplicates and keep paired variants together. Partition the identifier vocabulary into familiar names A and disjoint new-name pools B (development) and C (confirmation), using the same underlying symbols.
 
-## 3. Phase 0: recover and instrument (week 1)
-
-1. **Write the code** (the summer code is not on GitHub) on a new branch (e.g., `p4/mastery-gated`): generators, gate, schedules, configs and logs. *Every number in a paper must trace to a script and a results file.*
-2. Run the core arms on **3 development seeds** to estimate seed variance for the power analysis. These seeds are disjoint from confirmation and are not reported as results.
-3. Add logging of **tokens per skill per step**, unlock times, probe results with binomial CIs, and probe compute.
-4. Write and timestamp the **preregistration** (OSF, or a dated commit) before Phase 1 main runs. If none is made, remove the word "preregistered" from the report.
-
-## 4. Phase 1: controlled synthetic study (weeks 2–4)
-
-### 4.1 Tasks
-
-| Task | Skills (prerequisite order) | Training distribution | Gate-probe family (G) | Sealed-exam family (E), disjoint from G |
-|---|---|---|---|---|
-| **T1: variable chain** (LEGO-style pointer chasing; Zhang et al., 2022). Primary | Skill *k* = resolve a depth-*k* chain of scrambled definitions, *k* = 1…6 | Depth *k*; variable names from name set A; 0–4 distractor definitions | Depth *k*; **unseen names** (set B); 0–4 distractors | Depth *k*; unseen names (set C) **and** 5–10 distractors. Secondary: depth extrapolation to *k*_max + 1, + 2 |
-| **T2: arithmetic** (secondary) | 1) 2-operand addition; 2) multi-operand addition; 3) optional third skill with real prerequisite dependence | Up to 10 digits; 3–5 operands | 11–12 digits; 6–7 operands | 15–20 digits; 8–25 operands |
-
-- **Formatting held fixed across all arms:** digit-level tokenization and reversed-output targets for arithmetic, the standard choices that make carrying learnable (Lee et al., 2024; McLeish et al., 2024).
-- **Generators** are seeded, published, and checked for train/probe/exam disjointness.
-- **Format-aid ablation (T2, one size):** reversal and place-value aids on vs. off. Gating effects may depend on whether the task is learnable without them.
-- **Calibration rule:** tune task difficulty so that shuffle reaches 30–80% on the sealed exam at the budget. This avoids floor and ceiling effects.
-
-### 4.2 Arms
-
-| Arm | Description | Role |
+| Role | Contents | Permitted use |
 |---|---|---|
-| `SHUF` | IID over all skills from step 0 | Standard baseline |
-| `SHUF-MM` | IID, but with skill proportions matched to `GATE+R`'s realised per-skill token allocation (averaged over seeds) | Separates **order** from **allocation** (H3) |
-| `CLOCK-T+R` | Fixed stage quotas, **tuned** on G-family validation with the same tuning budget as the gate's τ × ρ grid; replay fraction ρ | Fair non-contingent baseline |
-| `CLOCK-Y+R` | **Yoked**: unlock times copied from a `GATE+R` run with a *different* seed (and, as a second variant, the same seed); replay ρ | Isolates **contingency** from timing (Church, 1964, explains why to yoke across runs) |
-| `GATE+R` | Unlock skill *k*+1 when the lower 95% Wilson bound of probe accuracy on skill *k* is ≥ τ; replay of unlocked skills at fraction ρ | **Main arm** |
-| `GATE` | Same gate, no replay | Replay ablation (H2); expected to forget |
-| `CLOCK-T` | Tuned clock, no replay | Completes the 2 × 2 (H2) |
-| `PACE-RAND` | Same unlock times as `GATE+R`, but each newly unlocked slice is a random skill | Pacing-only control (Wu et al., 2021) |
-| `MIX` | Fixed easy + hard mixture throughout, no gating | The alternative theory predicts works (Wang et al., 2025; Zaremba & Sutskever, 2014) |
-| `GATE+R+LA` (optional) | `GATE+R` plus a small look-ahead share of *not-yet-unlocked* harder data | Zaremba & Sutskever's (2014) "combined" strategy mixed in **harder** examples, which is not the same as replaying easier ones |
+| Train | Fresh items from A, independent stream per queried depth | Gradient updates only |
+| Gate probes G | Fresh held-out A items, standard distractors, indexed by seed, depth and look | Advancement only; never optimize on probe items |
+| Development exam D | Independent examples mirroring every test condition; B for unfamiliar names | Generator calibration, tuning, variance planning and rehearsal on separate nonconfirmation seeds |
+| Sealed exam E | New examples, C for unfamiliar names, answers withheld through training | Score frozen checkpoints offline only after all confirmation schedules, retries and exclusions are locked |
 
-- **Gate defaults:** τ = 0.90; probe every 2% of the budget with n = 256 items per frontier skill.
-- **Replay default:** ρ = 0.25, sampled uniformly over mastered skills.
-- **Sensitivity grid:**
-  - for `GATE+R`: τ ∈ {0.80, 0.90, 0.97} × ρ ∈ {0.10, 0.25, 0.50};
-  - for `CLOCK-T+R`: the same ρ values.
-- **Information parity.** The clock arm may use the same G-family probes during its tuning, so the comparison is about *contingent progression*, not about access to information (Kapoor & Narayanan, 2023). The E-family exam is never used for any decision in any arm.
+**Calibration:** use D, never E, to choose a budget at which `SHUF` scores 30–80% on the standard panel. Check per-depth floors and ceilings, ability to pass G on early depths, diversity of switch times and shortcut diagnostics. If no candidate is viable, revise the task or declare an estimation-only study before confirmation. A new random seed does not make reuse of E for tuning acceptable.
 
-### 4.3 Models and training
+**Exam panels:** propose 1,024 independent base items per depth per panel per seed, shared across that seed's arms and checkpoints. Freeze counts after measuring cost on D. Use separate streams for the following:
 
-- **Architecture:** decoder-only transformers built from OLMo-core configs, trained from scratch:
-  - **S** about 20M parameters (6 layers, d = 384);
-  - **M** about 85M parameters (12 layers, d = 768).
-- **Training:**
-  - constant LR after a short warmup, identical across arms, since LR decay discounts late curriculum data (Luo et al., 2026);
-  - a robustness check on one size using the remedies Luo et al. (2026) recommend: moderate (not near-zero) final LR decay, plus checkpoint averaging. An identical decaying schedule across arms does *not* remove the confound, and WSD also decays at the end.
-- **Budget:** a matched **token** budget B per arm (counting non-padding tokens), set so that `SHUF` is still improving at B. Train past B to plateau on a subset to show where the rankings are budget-dependent. Probe compute is logged and reported both charged and uncharged (Dehghani et al., 2022).
-- **Seeds:** 10 paired seeds per arm. A seed fixes the initialization and the data stream, shared across arms.
+1. **Primary:** familiar names, two chains, depths 1–6, fresh graphs and values.
+2. **Names only:** replace A with C at otherwise standard difficulty.
+3. **Distractors only:** add a third independent chain, keeping A and depths 1–6. This also changes context length; report it as a compound length/distractor shift.
+4. **Combined:** new names and third chain.
+5. **Extrapolation:** extend both chains to depth 8 and query depths 7–8. Include queries at depths 1–6 on equally long prompts as a length control. Report separately from the primary result.
 
-### 4.4 Metrics
+Do not return E scores to the scheduler, tune checkpoints on E, or redesign the exam after seeing a result. If a leak occurs, document it and retire the affected split from confirmation.
 
-- **Primary:** sealed-exam (E family) accuracy averaged over all skills at budget B.
-- **Secondary:**
-  - tokens-to-threshold on the deepest skill, with censoring;
-  - a precisely defined AUC (skill, metric, checkpoint grid and normalization fixed in advance);
-  - per-skill retention;
-  - unlock times;
-  - G-family accuracy;
-  - depth extrapolation (T1);
-  - accuracy at 0.5B and 0.25B.
+## 3. Schedules and what each comparison identifies
 
-### 4.5 Analysis
+### 3.1 Shared accounting
 
-- Paired differences across seeds. Report mean, 95% CI, every per-seed value, and probability of improvement (Agarwal et al., 2021).
-- H1 is an intersection–union test (§0, point 2): each of its three contrasts at α = .05, with no Holm adjustment. Holm correction for the secondary family H2–H4 (Holm, 1979).
-- TOST equivalence with SESOI = 3 points.
-- Mixed-effects model with seed and skill as random effects for per-skill outcomes.
-- Power: the Phase 0 seed variance decides whether 10 seeds suffice. With n = 10 paired seeds, a paired test detects d_z ≈ 1.0 at 80% power; increase *n* if the observed variance requires it (Lakens, 2022).
+Use the same initialization, optimizer state, training budget `B` in non-padding tokens, update count, batch size, warmup and constant post-warmup LR within each seed. Start from a 12-layer, width-768 decoder proposal; verify model size and memory rather than assuming them. Choose a multiple of 100 complete updates so that 2%, 10% and 25% fall on update boundaries. Fix batch size divisible by four. Every training example has identical supervised and total token counts by construction.
 
-### 4.6 Compute estimate
+Each depth has a deterministic data stream: the i-th example at depth k is identical across schedules within seed. Different allocations consume different prefixes. Only the exact-shuffle control must see the same complete multiset as its gate. Log update, frontier, depth, example ID, non-padding and supervised tokens, and replay slots. Account separately for protocol-specific probe cost and common offline evaluation. Equal training tokens do not imply equal wall time.
 
-| | Runs | Notes |
+`+R` means **new examples of previously unlocked depths**, not repeating old records. From the second stage onward reserve exactly 25% of each batch for prior depths, distributed by a seeded balanced rotation, and use the rest for the frontier. At depth one use 100% frontier. Keep this rule fixed for the gate and both clocks. Different transition times can change cumulative replay dose; report it. At the last depth continue the same policy to `B`.
+
+### 3.2 Nine core schedules
+
+| Arm | Construction | Interpretation |
 |---|---|---|
-| Main grid | 2 tasks × 9 arms × 10 seeds × 2 sizes = 360 | Each run is about 5 × 10⁷ tokens (the scale of preliminary Experiment II) |
-| Sensitivity | (9 gate + 3 clock settings) × 10 seeds × 1 size × 1 task = 120 | |
-| **Total** | ~480 short runs | At ~85M parameters, a run is ~2.6 × 10¹⁶ training FLOPs (~1–2 GPU-minutes on one H100 at realistic utilisation) plus probing. **Phase 1 ≈ 20–50 GPU-hours.** Replace these estimates with measured throughput in Phase 0. |
+| `GATE+R` | Advance on the model's own G scores (§4); replay as above. | Adaptive policy of interest |
+| `CLOCK-T+R` | Fixed stage quotas chosen on D, same replay rule. | Deployable tuned alternative; timing and allocation can differ |
+| `CLOCK-Y+R` | Follow another seed's `GATE+R` frontier and per-slot depth tape, including stalls. | Does a timetable work better on the model that generated it? |
+| `SHUF-MM` | Shuffle the exact training records from this seed's `GATE+R` (§3.4). | Does order matter conditional on the realized allocation? |
+| `GATE` | Same threshold and probe rule as `GATE+R`, no replay; compute its own switches. | Effect of enabling replay in the adaptive policy |
+| `CLOCK-T` | Same quotas as `CLOCK-T+R`, no replay. | Completes the gate/clock × replay/no-replay comparison |
+| `SHUF` | Allocate equally to depths 1–6, then shuffle from step zero. | Broad uniform baseline |
+| `MIX` | Half depth 1, half depth 6 throughout, randomized slots. | Fixed easy-plus-hard baseline |
+| `DEEP` | Only depth-6 queries for the entire budget. | Tests utility of shallow supervision on depth 6, not necessity |
 
-## 5. Phase 2: scale and realism (weeks 5–8; run regardless of the Phase 1 outcome)
+For `SHUF`, distribute any leftover slots in a frozen seed-specific order. For randomized orders, shuffle depth labels before drawing each stream's examples. No arm stops early. Record exposure by depth even when it is zero.
 
-1. **Size ladder (from scratch, T1 only):** 20M → 85M → 300M, adding 1B if the effect changes with size. Order effects in LMs can *emerge* between 160M and 410M (Yang et al., 2024, in research/notes/06), so do not extrapolate from the smallest models.
-2. **Continued training of open pretrained models** on a synthetic math skill graph with real prerequisites:
-   - **Models:** Pythia 410M / 1B / 1.4B (open data, intermediate checkpoints) and OLMo 2 1B. These match the team's target of at most a few billion parameters (see research/notes/06 for the suites).
-   - **Setup:** full fine-tuning and LoRA, 5 paired seeds, the 6 primary arms.
-3. **Report results at both scales** with the same primary metric and decision rules.
+### 3.3 Why a “yoked clock”?
 
-## 6. Phase 3 (deferred): natural domains
+A yoke links two units. Here a donor model's progress sets the recipient model's clock. If A unlocks depth 3 at update 800, B's yoked run unlocks it at 800, whether B is ready or not. The clock is the scheduling rule; the yoked baseline is the model trained under that rule.
 
-Competitive programming and competition math with an explicit prerequisite graph, at 1–3B parameters, as proposed in the final report. **Only after Phase 1–2.** The attribution-graph extension in the report is optional follow-up work and should not appear in the main paper.
+- Before viewing any scores, randomly partition independent seeds into **disjoint pairs** `(A,B)`. First record both gated schedules. Then run A on B's schedule and B on A's. Transfer only the depth and frontier tape, never weights, examples, answers or probe scores. Each recipient starts from its own original state and consumes its own streams. No donor reuse across pairs.
+- The exchange preserves the pair's distribution of schedules and replay counts, not each recipient's allocation. For each depth report unlock fraction, censored switch times, fraction of differing frontier steps, and absolute donor/recipient timing differences when both unlock. If the two tapes coincide there is no timing contrast. Retain identical schedules and stalls in the analysis.
+- **Same-seed replay is an implementation check only.** Replaying one's own tape with the same random streams should reproduce the trajectory. Isolate probe RNG and verify model and optimizer digests on deterministic hardware during rehearsal. A mismatch blocks confirmation until explained.
+- Yoking can produce differences from donor/recipient mismatch (Church, 1964). Do not assume a fixed direction or treat a nonsignificant result as proof against adaptation. Interpret alongside the tuned clock, exact shuffle and observed variation in switching.
 
-## 7. Deliverables and acceptance criteria
+### 3.4 Exact mixture matching
 
-- [ ] Code, generators, configs and logs on a public branch; every reported number traceable to a results file.
-- [ ] A timestamped preregistration before the Phase 1 main runs.
-- [ ] A Phase 1 report covering: H1–H4 with CIs and per-seed values; per-skill tables; unlock-time distributions; the sensitivity analysis; and a token-accounting table (per arm and per skill).
-- [ ] A Phase 2 report covering the size ladder and the pretrained-model results.
-- [ ] Updated Test 03 text that describes only what was run. Move cost analysis, competitive programming and attribution graphs to future work, and remove the informal remarks in Limitations.
+After each `GATE+R` run, freeze its ordered example manifest. Uniformly permute its complete list of depth labels with a prespecified independent shuffle seed, then refill from the same ordered per-depth records. This preserves the realized count of every example, within-depth order, total updates, supervised tokens and per-depth token counts **for that seed**. Verify all invariants by ID and count before scoring. No replacement, pooled proportions, new examples or averaging across seeds.
 
-## 8. Risks and mitigations
+This is an offline control that uses information from the completed run, not a deployable algorithm. It changes temporal order and batch composition together. A tie does not prove that allocation caused an advantage. A separately frozen mixture derived from development averages would answer a different deployment question.
 
-| Risk | Mitigation |
-|---|---|
-| The gate never fires (τ too high) or fires on noise | Wilson lower-bound rule; τ sensitivity; report unlock times per seed |
-| Probe leakage into the exam | Disjoint G and E families (names, lengths, distractor counts); E is never consulted during training |
-| Ceiling or floor effects | Calibrate so that `SHUF` reaches 30–80% at B |
-| The "win" is token reallocation, not gating | `SHUF-MM` and `PACE-RAND` controls; per-skill token accounting |
-| The baselines are strawmen | Equal tuning budget for `CLOCK-T+R`; yoked clock; `MIX` arm |
-| Results depend on the budget | Report curves to plateau and accuracy at three budgets |
-| LR-schedule confound | Constant LR as the primary schedule; robustness check with moderate decay plus checkpoint averaging (Luo et al., 2026) |
-| Grokking-style delayed generalization makes unlock times erratic | Gate on G-family (OOD) accuracy rather than training accuracy; log curves (Power et al., 2022; Nanda et al., 2023) |
+## 4. Gate, tuning and failure handling
 
-## 9. Out of scope
+1. Start at depth 1. After each 2% of `B`, evaluate 256 fresh G items at the current frontier. Use the lower end of the two-sided 95% Wilson interval (`z=1.96`). Require it to meet `τ` at **two consecutive looks** on that depth. A failed look resets the streak. Advance by at most one depth on the following update and reset the streak. No advance at the terminal look. At depth 6 no further unlock is needed.
+2. Record successes, sample size, bound, threshold, streak, decision and probe cost at every look. No probe reuse across looks. This is a policy heuristic, **not** a 95% guarantee over repeated testing. Before making an inferential mastery claim, specify a separate sequentially valid procedure and its error target. Measure post-unlock regressions on independent offline checkpoints.
+3. If a gate stalls, stay at its frontier to `B`. Never force an unlock, change `τ`, discard the seed, or score only unlocked depths. Record unobserved unlocks as right-censored. A stall is a policy outcome, not infrastructure failure.
+4. Tune on the same three development seeds using mean standard-panel D macro accuracy at `B`. Gate candidates: `τ ∈ {0.80, 0.90, 0.97}`. Clock candidates: six stage lengths proportional to `(1,1,1,1,1,1)`, `(1,2,3,4,5,6)` or `(6,5,4,3,2,1)`. Round cumulative boundaries to nearest whole update, ties up. Require nonempty stages. Use the first listed candidate on exact ties. Freeze both choices, including for their no-replay ablations.
+5. Optional **policy optimization** study: cross each candidate list with `ρ ∈ {0.10, 0.25, 0.50}` using equal tuning budgets and batches divisible by 20. If policies select different replay rates, their difference is a whole-policy effect, not the matched-rule primary comparison. Do not pool it with the core.
 
-Synthetic-student or human-classroom claims; claims about from-scratch pretraining at the 7B+ scale; attribution-graph analysis (deferred).
+## 5. Outcomes, inference and decision rules
+
+### 5.1 Questions to preregister
+
+`Y` is the unweighted mean of standard E exact-match percentages at depths 1–6 at budget `B`, including depths never unlocked. All differences below are percentage points. Freeze the practical margin `δ` (proposal: 3 points, roughly three more correct answers per hundred) based on the smallest benefit that warrants probe overhead, before sizing. Do not widen it to gain power.
+
+- **H1, primary:** `GATE+R` exceeds **each** of `CLOCK-T+R`, `CLOCK-Y+R` and `SHUF-MM` by more than `δ` on Y. Test each paired difference against `≤δ` at one-sided α=.05. Require all three lower one-sided 95% bounds above `δ` (intersection–union test; Berger & Hsu, 1996). No Holm adjustment for that single conjunction. No claim of beating every baseline or isolating one mechanism.
+- **H2, replay interaction:** `[Y(GATE+R) − Y(GATE)] − [Y(CLOCK-T+R) − Y(CLOCK-T)]`. The gate can change its unlock times in response to replay. This measures policy interaction, not replay at identical switches. Report depth 1–2 retention separately.
+- **H3a–c, equivalence:** test the three prespecified differences from H1 separately within `±δ` by two one-sided tests (TOST). Specify the comparator in each conclusion: tuned clock (practical alternative), yoked clock (schedule portability under observed variation), or exact shuffle (order conditional on allocation). Do not select the “best” comparator after observing outcomes. If switching times barely vary, even precise equivalence to the yoked clock says little about learners with different needs.
+- **H4, shallow supervision:** compare `MIX − DEEP` on depth-6 accuracy at `B`. An advantage supports including shallow queries at this budget. It does not prove all six depths are prerequisites. Show `SHUF`, gate and clock depth profiles for context.
+
+Use Holm across five secondary tests (two-sided H2 and H4; the larger one-sided p-value for each of H3a–c). Report unadjusted 90% equivalence intervals and adjusted decisions. A failed H1 does not imply equivalence. Report separately how the gate compares to each control, with uncertainty, even if the conjunction fails.
+
+### 5.2 Independent units and planning
+
+- For every contrast, compute differences within seed, then average the two differences in each reciprocal donor pair. Use these **independent pair means** for t intervals and tests (`m−1` degrees of freedom for `m` pairs), not `2m` independent seeds, items or checkpoints. Report all seed values, two-sided 95% intervals and a pair-resampling sensitivity. Report the proportion of positive pair differences descriptively.
+- Separate tuning, variance planning, rehearsal and confirmation seeds. Use at least six independent planning pairs with frozen settings on D. Estimate the SD of each primary pair difference conservatively using its one-sided 90% upper confidence bound under a normal approximation. Show sensitivity to larger SDs. Two rehearsal seeds alone do not justify sample size.
+- Retain the proposed ceiling of 20 confirmation seeds (10 pairs) unless separately approved. Choose the smallest feasible number of pairs giving ≥80% power for **joint** H1 under a stated alternative (proposal: `2δ` on every contrast). A conservative rule requires each one-sided test to have power ≥`1−0.20/3`, bounding the chance of any failure without assuming independence. Report equivalence power at zero for each H3 test at the conservative first Holm threshold `.05/5`. If H1 is infeasible under the seed or cost ceiling, preregister estimation-only; do not promise a definitive null or add seeds after inspection.
+
+### 5.3 Secondary trajectories
+
+Freeze checkpoints every 10% of `B` including baseline, plus 25% and each unlock. Score them offline, never for training decisions. Show depth-specific changes from first unlock of the next depth to `B` where defined, with coverage. Report macro accuracy at 25%, 50% and 100%, normalized trapezoidal area under the common 10% grid, and first grid crossing of 80% depth-6 accuracy, censored at `B`. Show the fraction reaching target; never average only successful runs. Report equal-token and measured probe-inclusive cost curves separately. These are descriptive.
+
+## 6. Optional follow-up: transfer versus readiness
+
+[Ding & Ye (August 2026), §§4–6 and §9](https://arxiv.org/html/2608.17268v1) study transfer-aware dynamic curriculum sampling (TDCS). Their main LoRA comparisons use Curriculum, Random and Mix on Sudoku, iGSM and KodCode. They also examine harder-example adjustment and allocation weights. Their conclusion proposes broader optimization settings and scheduling methods. The questions below are **our extensions**, not findings or author promises. They do not expand the core without approval.
+
+1. **Can a learned schedule be reused?** Highest priority. Compare online transfer-based sampling with reciprocal cross-seed replay of its exact depth tape, its own per-seed matched shuffle and a development-frozen clock. Use §3.3 pairing and §5.2 inference. Report both schedule divergence and accuracy per unit of compute. If replay transfers well, online measurement might be unnecessary in this regime. Test equivalence rather than inferring it from a null.
+2. **When do readiness and transfer disagree?** At fixed checkpoints, use independent diagnostic examples to estimate `Re(i,j) = (g_i · g_j)/(g_i · g_i)` for target depth `i` and update depth `j` (their Eq. 6). Freeze parameter subset, averaging, replicate probe batches and a near-zero denominator rule on D. High probe accuracy at depth `k` need not imply that training on `k+1` preserves earlier skills. Compare predictions to observed held-out loss changes after matched short updates from identical checkpoints. Distinguish noisy first-order gradient alignment from actual AdamW updates.
+3. **Does transfer predict delayed forgetting or just immediate progress?** Compare fixed versus transfer-weighted replay at equal total replay slots, holding unlock times fixed. Separately vary clustered versus spread review at matched per-depth counts and last exposure. Measure old-depth loss immediately and after a fixed shared interference stream. This connects curriculum timing to interleaving without changing the core gate.
+
+Use diagnostic streams independent of E. Any probe of locked harder depths gives the controller additional information: budget and disclose it symmetrically, or keep it offline. A proxy that changes TDCS's update rule must be labeled as an adaptation, not a reproduction. Freeze one extension and its cost comparison before using fresh confirmation seeds.
+
+## 7. Stages and acceptance criteria
+
+**After approval only.** Use [ORCD planning guidance](compute_orcd.md). The earlier GPU-hour estimates did not price this design.
+
+- **Phase 0:** validate generator, solver, disjointness, counters, deterministic same-seed replay, crossed donor tapes, gate stalls, token conservation and exact shuffles. Freeze model, tokenizer, optimizer, candidate budgets and selection rules. Benchmark complete arms including evaluation, checkpoint storage, restart and probe costs. Record actual parameters and hardware.
+- **Development:** qualify T1 on D, tune both policies, plan variance and cost, then rehearse all nine arms on one additional donor pair. Budget `9 × 2m` confirmation runs separately from all development and optional work. Confirm checkpoint storage and offline scoring feasibility.
+- **Before confirmation:** timestamp and hash the hypotheses, margins, analysis script, sample size, donor pairs, seed and split manifests, failure policy and enabled panels. A failed rehearsal requires documented repair and another independent check. No retrospective preregistration.
+- **Confirmation:** archive schedules, raw decisions, per-depth tokens, model states, predictions, costs and scripted analyses. Retry only documented infrastructure failures from verified state or the identical seed. Preserve every attempt; no replacement of poorly performing learners. If a primary pair remains incomplete, report missingness and available estimates without a confirmatory claim. Release artifacts only after public-repo review.
+- **Deferred:** T2 addition to multi-operand addition, alternate sizes (20M/300M), pretrained models, tuning replay rates, transfer-aware policies and natural domains each require a separate decision and protocol. No extrapolation to human learning, general LM pretraining or larger models from T1 alone.
 
 ## References
 
@@ -196,6 +155,7 @@ Synthetic-student or human-classroom claims; claims about from-scratch pretraini
 - Bloom, B. S. (1968). Learning for mastery. *Evaluation Comment, 1*(2), 1–12. https://eric.ed.gov/?id=ED053419
 - Church, R. M. (1964). Systematic effect of random error in the yoked control design. *Psychological Bulletin, 62*(2), 122–131. https://doi.org/10.1037/h0042733
 - Dehghani, M., Arnab, A., Beyer, L., Vaswani, A., & Tay, Y. (2022). The efficiency misnomer. In *International Conference on Learning Representations*. https://openreview.net/forum?id=iulEMLYh1uR
+- Ding, Z., & Ye, Z. (2026). Understanding curriculum learning in large language models via cross-difficulty optimization dynamics. *arXiv preprint*, version 1, August 18. https://arxiv.org/abs/2608.17268v1
 - Diehl Martinez, R., Goriely, Z., McGovern, H., Davis, C., Caines, A., Buttery, P., & Beinborn, L. (2023). CLIMB – Curriculum learning for infant-inspired model building. In *Proceedings of the BabyLM Challenge at CoNLL 2023* (pp. 112–127). https://doi.org/10.18653/v1/2023.conll-babylm.10
 - Graves, A., Bellemare, M. G., Menick, J., Munos, R., & Kavukcuoglu, K. (2017). Automated curriculum learning for neural networks. In *Proceedings of the 34th International Conference on Machine Learning* (PMLR 70, pp. 1311–1320). https://proceedings.mlr.press/v70/graves17a.html
 - Slavin, R. E. (1987). Mastery learning reconsidered. *Review of Educational Research, 57*(2), 175–213. https://doi.org/10.3102/00346543057002175
